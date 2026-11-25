@@ -1,28 +1,9 @@
-# BAJIGAR 365 — Frontend Prototype
+# BAJIGAR 007 — Frontend Prototype
 
-A responsive Next.js frontend prototype inspired by the supplied mobile reference. It includes a Matka Parchi **free-play simulation UI only**.
+A responsive Next.js prototype for a Matka Parchi **free-play simulation**. The UI includes synchronized Delhi-NCR and Mumbai markets, Single (0–9) and Jodi (00–99) prediction boards, public illustrative result charts, and demo signup/login screens.
 
-## Included screens
-- Home
-- Login and Sign Up
-- Dashboard
-- Regional games: Delhi Bazar, Bombay Bazar, Sonari Bazaar
-- Regional game detail pages
-- My Play
-- Results and charts
-- Demo points
-- Gold and Diamond membership previews
-- Profile and support
-- Admin overview, Parchi draw, sessions, users, results and audit logs
+## Run in a new Codespace
 
-## Important scope
-- Matka Parchi only. No Patti / 52-card game.
-- No real-money wagering, deposits, withdrawals, cash payouts, paid prediction credits or cash-convertible points.
-- Membership checkout is a placeholder and does not process payments.
-- Authentication and all data are demo-only and held in frontend state.
-- The admin draw button produces a browser-side demo number. It is **not** a production draw service. A production implementation needs a secured backend, server-side cryptographic randomness, database persistence and independent audit controls.
-
-## Run locally
 Requirements: Node.js 20+ and npm.
 
 ```bash
@@ -30,12 +11,26 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000
+Open http://localhost:3000. No database or email provider is required for this frontend preview.
 
-## Build
-```bash
-npm run build
-npm start
-```
+## Included prototype features
 
-No Supabase, Firebase, cloud account or API credentials are required for this frontend preview.
+- BAJIGAR 007 neon/gold identity and responsive mobile-first layout
+- Delhi-NCR and Mumbai markets with shared morning/evening schedules
+- Select one or both markets and choose either Single or Jodi free-play
+- Public demo results and date-wise monthly charts
+- Signup password checklist, show/hide controls, and confirmation matching
+- Demo-user and admin-preview links
+- Browser-only independent demo draw UI
+
+## Production integrations are not connected
+
+- No real-money wagering, cash payouts, deposits, withdrawals, paid predictions, or cash-convertible points.
+- Signup/login forms are previews only; they do not create accounts, validate credentials, or persist passwords. “Continue as demo user” stores only a temporary UI flag in the browser session so account screens can be previewed; it is not authentication.
+- Email OTP is the intended production verification method, but no email delivery or OTP verification is implemented here. No magic links are used.
+- Admin users/passwords must not be stored in frontend code or committed to the repository. Add production admin accounts through a secured backend setup process using environment-provided secrets and password hashing.
+- Draws shown here are browser-side demo values. Production draws need a secured server-side service, independent results, persistent records, and audit controls.
+
+## Database connection note
+
+This repository is a frontend-only prototype and does not connect to PostgreSQL or require Prisma. A `P1001` error for `localhost:5432` means a separate backend is trying to reach a PostgreSQL server that is not running at that address (or its connection URL is wrong). For a future backend, start/configure PostgreSQL and set its server-side `DATABASE_URL`; do not add database credentials to `NEXT_PUBLIC_*` variables.

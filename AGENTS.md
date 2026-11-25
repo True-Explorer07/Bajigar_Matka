@@ -1,4 +1,4 @@
-# Copilot instructions — BAJIGAR 365 frontend
+# Copilot instructions — BAJIGAR 007 frontend
 
 - Read README.md and docs/PRD.md before implementation.
 - This repository currently contains a frontend-only prototype.
