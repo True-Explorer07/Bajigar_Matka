@@ -16,12 +16,13 @@ Open http://localhost:3000. No database or email provider is required for this f
 ## Included prototype features
 
 - BAJIGAR 007 neon/gold identity and responsive mobile-first layout
-- Delhi-NCR and Mumbai markets with shared morning/evening schedules
+- Delhi-NCR and Mumbai markets with shared IST schedules: morning free-play 06:00 AM–01:00 PM (correction window 01:00–01:30 PM, result at 01:30 PM); evening free-play 01:30–09:00 PM (correction window 09:00–09:30 PM, result at 09:30 PM)
 - Select one or both markets and choose either Single or Jodi free-play
 - Public demo results and date-wise monthly charts
 - Signup password checklist, show/hide controls, and confirmation matching
 - Demo-user and admin-preview links
-- Browser-only independent demo draw UI
+- Browser-only independent demo draw UI with result correction/finalization preview and admin-only illustrative participant-count charts
+- Lightweight CSS loading, homepage entrance, and result reveal animations; reduced-motion preferences are respected
 
 ## Production integrations are not connected
 
@@ -30,6 +31,7 @@ Open http://localhost:3000. No database or email provider is required for this f
 - Email OTP is the intended production verification method, but no email delivery or OTP verification is implemented here. No magic links are used.
 - Admin users/passwords must not be stored in frontend code or committed to the repository. Add production admin accounts through a secured backend setup process using environment-provided secrets and password hashing.
 - Draws shown here are browser-side demo values. Production draws need a secured server-side service, independent results, persistent records, and audit controls.
+- The admin preview uses a separate session-storage display flag, not real authentication. The number-count chart is invented sample data and never controls results; production admin access, correction windows, and actual participant aggregates require server-side authorization and auditing.
 
 ## Database connection note
 
