@@ -15,6 +15,8 @@ npm run dev
 
 Configure `.env.local` before using account APIs. Use Neon pooled connection string for `DATABASE_URL`, direct connection string for `DIRECT_URL`, a Resend API key and verified sender for email OTP, a random 32+ character `OTP_SECRET`, and `APP_URL`. Never prefix server secrets with `NEXT_PUBLIC_` or commit `.env.local`.
 
+To show the test-only demo signup option on the signup page, set `DEMO_SIGNUP_ENABLED=true` in `.env.local`, apply migrations, and restart the dev server. The option skips OTP and creates an explicitly unverified demo user with 1,000 non-redeemable testing coins. It is forcibly disabled whenever `NODE_ENV=production`; existing demo sessions are also invalidated when disabled. Turn the flag off outside local testing.
+
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
@@ -26,6 +28,8 @@ npm run db:migrate:dev
 ```
 
 The generated Prisma client is in `generated/prisma`. Prisma uses the Neon serverless adapter; there is no hard-coded `localhost:5432` dependency. A `P1001` means the configured `DATABASE_URL` host is unreachable or incorrect. Check the Neon pooled URL, network access, and provider status.
+
+The production build runs `prisma generate` before `next build`, so the ignored generated client is available on clean deployment environments. Client generation does not connect to the database; runtime database APIs still require the server environment variables above.
 
 ## Authentication setup
 
@@ -39,12 +43,12 @@ npm run db:bootstrap-admin
 
 The script refuses to overwrite an existing account, hashes the password, and records the bootstrap event. Never put real admin credentials in source code or commit them.
 
-For a verified demo login, set `DEMO_EMAIL` and `DEMO_PASSWORD` and run `npm run db:bootstrap-demo`. This provisions a non-admin account with 50 non-redeemable tokens. Do not use shared or published demo credentials on production data.
+For a seeded test login, enable `DEMO_SIGNUP_ENABLED=true`, set `DEMO_EMAIL` and `DEMO_PASSWORD`, and run `npm run db:bootstrap-demo`. This provisions an unverified, non-admin test account with 1,000 non-redeemable coins; the script refuses to run in production or with the test flag disabled.
 
 ## Implemented features
 
 - Server-side email/password signup, 6-digit email OTP verification and resend, login/logout, opaque database-backed HttpOnly sessions, role-based authorization, and database-backed per-email throttles.
-- A 50-token non-redeemable signup grant recorded in the ledger.
+- Standard OTP signup grants 50 non-redeemable tokens, recorded in the ledger. An explicitly enabled local testing demo signup skips OTP and grants 1,000 non-redeemable coins; the production server always disables this path.
 - Scheduled Single/Jodi prediction endpoints for either or both markets. Stake deduction, prediction creation, idempotency, and ledger entries are committed transactionally; insufficient balance and closed windows are rejected.
 - Independent server-side draw generation during correction windows; reason-required admin corrections; result publication only at/after the scheduled result time; transactional winner settlement (10× Single / 100× Jodi); public finalized results.
 - Admin-only token adjustments, participant-count analytics, account listing, and audit history. Participant counts do not influence result generation.

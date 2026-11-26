@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-type Props = { pageKey: string };
+type Props = { pageKey: string; demoSignupEnabled: boolean };
 type NavigationItem = { href: string; label: string; icon: LucideIcon };
 type PublishedResult = {
   id:string; market:string; session:string; mode:string; drawDate:string; result:string|null; finalizedAt:string|null;
@@ -60,7 +60,7 @@ const adminNav:NavigationItem[] = [
   {href:"/admin/audit",label:"Audit Logs",icon:ShieldCheck},
 ];
 
-export default function AppShell({pageKey}:Props) {
+export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const router = useRouter();
   const [language,setLanguage] = useState("EN");
   const [toast,setToast] = useState("");
@@ -72,7 +72,7 @@ export default function AppShell({pageKey}:Props) {
   const [mobileMenu,setMobileMenu] = useState(false);
   const [nickname,setNickname] = useState("Lucky_King");
   const [authUser,setAuthUser] = useState<{
-    id:string; email:string; name:string; nickname:string; role:"USER"|"ADMIN"; tokenBalance:number;
+    id:string; email:string; name:string; nickname:string; role:"USER"|"ADMIN"; isDemo:boolean; emailVerified:boolean; tokenBalance:number;
   }|null>(null);
   const [publishedResults,setPublishedResults] = useState<PublishedResult[]>([]);
   const [userPredictions,setUserPredictions] = useState<UserPrediction[]>([]);
@@ -83,6 +83,7 @@ export default function AppShell({pageKey}:Props) {
   const isAdminPage = pageKey==="admin" || pageKey.startsWith("admin/");
   const showAdminNavigation = isAdmin && isAdminPage;
   const [authStep,setAuthStep] = useState<"credentials"|"otp">("credentials");
+  const [demoSignup,setDemoSignup] = useState(false);
   const [otp,setOtp] = useState("");
   const [authBusy,setAuthBusy] = useState(false);
   const [authError,setAuthError] = useState("");
@@ -447,12 +448,12 @@ export default function AppShell({pageKey}:Props) {
       try {
         const path=signup?(authStep==="otp"?"/api/auth/verify-otp":"/api/auth/register"):"/api/auth/login";
         const payload=signup
-          ?authStep==="otp"?{email,otp}:{name:fullName,nickname:authNickname,email,password}
+          ?authStep==="otp"?{email,otp}:{name:fullName,nickname:authNickname,email,password,...(demoSignup?{demo:true}:{})}
           :{email,password};
         const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
         const result=await response.json();
         if(!response.ok) throw new Error(result.error||"The request could not be completed.");
-        if(signup&&authStep==="credentials") {
+        if(signup&&authStep==="credentials"&&!demoSignup) {
           setAuthStep("otp");
           setPassword("");
           setConfirmPassword("");
@@ -472,12 +473,13 @@ export default function AppShell({pageKey}:Props) {
       }
     }}>
       {signup&&authStep==="credentials"&&<><div className="field"><label htmlFor="full-name">Full name</label><input id="full-name" value={fullName} onChange={e=>setFullName(e.target.value)} required maxLength={80} autoComplete="name" placeholder="Your name"/></div><div className="field"><label htmlFor="nickname">Public nickname</label><input id="nickname" value={authNickname} onChange={e=>setAuthNickname(e.target.value)} required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="Letters, numbers, underscores"/></div></>}
+      {signup&&demoSignupEnabled&&authStep==="credentials"&&<label className="demo-signup-option"><input type="checkbox" checked={demoSignup} onChange={e=>setDemoSignup(e.target.checked)}/><span><b>Testing demo account</b><small>Skip email verification and receive 1,000 non-redeemable demo coins. Testing only; unavailable in production.</small></span></label>}
       {signup&&authStep==="otp"?<div className="field"><label htmlFor="email-otp">Email verification code</label><input id="email-otp" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} required pattern="[0-9]{6}" maxLength={6} placeholder="6-digit code"/></div>:<><div className="field"><label htmlFor="email">Email address</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com"/></div>
       {(!signup||authStep==="credentials")&&<><div className="field"><label htmlFor="password">Password</label><div className="password-input"><input id="password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={signup?"new-password":"current-password"} placeholder="At least 8 characters"/><button className="password-toggle" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></div>
       {signup&&<><div className="password-checklist" aria-live="polite">{passwordChecks.map(check=><div key={check.label} className={check.valid?"password-check valid":"password-check"}><CheckCircle2 size={13}/>{check.label}</div>)}</div><div className="field"><label htmlFor="confirm-password">Confirm password</label><div className="password-input"><input id="confirm-password" type={showConfirmPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="Re-enter your password"/><button className="password-toggle" type="button" aria-label={showConfirmPassword?"Hide confirmation":"Show confirmation"} onClick={()=>setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div>{confirmPassword.length>0&&<small className={password===confirmPassword?"password-match":"password-mismatch"}>{password===confirmPassword?"Passwords match":"Passwords do not match"}</small>}</div></>}
       {!signup&&<div style={{textAlign:"right",fontSize:10,color:"#c29aff"}}><Link href="/support">Forgot password?</Link></div>}</>}
       </>}
-      <button className="btn" type="submit" disabled={authBusy} style={{width:"100%",marginTop:17}}>{authBusy?"Please wait…":signup?(authStep==="otp"?"Verify email":"Create account"):"Login"} <ArrowRight size={14}/></button>
+      <button className="btn" type="submit" disabled={authBusy} style={{width:"100%",marginTop:17}}>{authBusy?"Please wait…":signup?(authStep==="otp"?"Verify email":demoSignup?"Create demo account":"Create account"):"Login"} <ArrowRight size={14}/></button>
     </form>
     {signup&&authStep==="otp"&&<div style={{textAlign:"center"}}><p className="muted" style={{fontSize:10}}>Code sent to {email}. Check spam if it is not in your inbox.</p><button className="btn secondary" type="button" disabled={authBusy} onClick={async()=>{setAuthBusy(true);setAuthError("");try{const response=await fetch("/api/auth/resend-otp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not resend the code.");notify(data.message);}catch(error){setAuthError(error instanceof Error?error.message:"Could not resend the code.");}finally{setAuthBusy(false);}}}>Resend verification code</button></div>}
     <p className="muted" style={{textAlign:"center",fontSize:11,marginTop:20}}>{signup?"Already registered? ":"New to BAJIGAR 007? "}<Link style={{color:"#d1a7ff",fontWeight:800}} href={signup?"/login":"/signup"}>{signup?"Login":"Create an account"}</Link></p>
@@ -569,7 +571,7 @@ export default function AppShell({pageKey}:Props) {
 
   const Membership = () => <><PageHeading sub="Optional cosmetic and convenience features. Membership never affects predictions or results."/><div className="grid-3">{[{name:"Free",price:"₹0",color:"#a99ab8",items:["Basic dashboard","Free-play access","Basic result history","Standard support"]},{name:"Gold Premium",price:"₹499",color:"#f0c66a",items:["Gold profile badge","Exclusive themes","Ad-free interface","Advanced history charts","Premium support"]},{name:"Diamond Premium",price:"₹999",color:"#a9c9ff",items:["All Gold benefits","Diamond profile badge","Exclusive themes","Saved chart filters","Priority support"]}].map((p,i)=><div className="card" key={p.name} style={{borderColor:i===1?"#84612f":i===2?"#4c6387":"#49365b"}}><div style={{display:"flex",alignItems:"center",gap:8,color:p.color}}>{i===2?<Gem/>:i===1?<Crown/>:<Sparkles/>}<b>{p.name}</b></div><div style={{fontSize:29,fontWeight:900,margin:"15px 0"}}>{p.price}<span className="muted" style={{fontSize:10,fontWeight:400}}>/ month</span></div>{p.items.map(x=><div className="list-row" key={x}><span>{x}</span><CheckCircle2 size={14} color="#7ad8a9"/></div>)}<button className={`btn ${i===1?"gold":"secondary"}`} style={{width:"100%",marginTop:15}} onClick={()=>notify("Membership checkout is a non-functional frontend placeholder.")}>{i===0?"Current plan":"Preview plan"}</button></div>)}</div><p className="muted" style={{fontSize:10,marginTop:14}}>Illustrative prices only. No payment processing is connected. Membership benefits are separate from points and game participation.</p></>;
 
-  const Profile = () => <><PageHeading sub="Your verified account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>Verified account</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div><div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div><div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
+  const Profile = () => <><PageHeading sub="Your account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>{authUser?.isDemo&&!authUser.emailVerified?"Testing demo account · email not verified":authUser?.emailVerified?"Verified account":"Account not verified"}</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div><div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div><div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
 
   const Support = () => <><PageHeading sub="Find answers or send a support request."/><div className="grid-2"><div className="card"><CircleHelp size={24} color="#c49aff"/><h3 className="panel-title" style={{marginTop:12}}>Frequently asked questions</h3>{["How do I create an account?","How are demo points used?","When do sessions open?","How are Parchi results generated?"].map(q=><div className="list-row" key={q}><span>{q}</span><ChevronRight size={14}/></div>)}</div><div className="card"><h3 className="panel-title">Contact support</h3><div className="field"><label htmlFor="support-subject">Subject</label><input id="support-subject" placeholder="What do you need help with?"/></div><div className="field"><label htmlFor="support-message">Message</label><textarea id="support-message" rows={4} placeholder="Describe your question"/></div><button className="btn" onClick={()=>notify("Support form is a frontend demo; connect a backend to send tickets.")}>Submit request</button></div></div></>;
 

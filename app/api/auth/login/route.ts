@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { consumeRateLimit, createSession, jsonError, normalizeEmail, verifySameOrigin } from "@/lib/auth";
+import { isTestDemoEnabled } from "@/lib/demo";
 
 const schema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128) });
 
@@ -23,7 +24,9 @@ export async function POST(request: NextRequest) {
     const user = await db.user.findUnique({ where: { email } });
     const passwordMatches = user ? await bcrypt.compare(body.password, user.passwordHash) : false;
     if (!user || !passwordMatches) return jsonError("Email or password is incorrect.", 401);
-    if (!user.emailVerifiedAt) return jsonError("Verify your email address before signing in.", 403);
+    if (!user.emailVerifiedAt && !(user.isDemo && isTestDemoEnabled())) {
+      return jsonError("Verify your email address before signing in.", 403);
+    }
 
     const response = NextResponse.json({
       message: "Signed in.",

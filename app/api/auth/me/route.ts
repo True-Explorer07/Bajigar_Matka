@@ -12,6 +12,8 @@ export async function GET() {
         name: user.name,
         nickname: user.nickname,
         role: user.role,
+        isDemo: user.isDemo,
+        emailVerified: Boolean(user.emailVerifiedAt),
         tokenBalance: user.tokenBalance,
       },
     });

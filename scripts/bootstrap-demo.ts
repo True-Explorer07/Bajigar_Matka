@@ -1,9 +1,13 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { db } from "../lib/db";
+import { isTestDemoEnabled, TEST_DEMO_STARTING_TOKENS } from "../lib/demo";
 import { createWalletPosting } from "../lib/ledger";
 
 async function main() {
+  if (!isTestDemoEnabled()) {
+    throw new Error("Demo account bootstrap is available only when DEMO_SIGNUP_ENABLED=true outside production.");
+  }
   const email = process.env.DEMO_EMAIL?.trim().toLowerCase();
   const password = process.env.DEMO_PASSWORD;
   if (!email || !password) throw new Error("Set DEMO_EMAIL and DEMO_PASSWORD before creating the demo login.");
@@ -21,15 +25,15 @@ async function main() {
         passwordHash,
         name: process.env.DEMO_NAME?.trim() || "Demo Player",
         nickname: process.env.DEMO_NICKNAME?.trim() || "Demo_Player",
-        emailVerifiedAt: new Date(),
-        tokenBalance: 50,
+        isDemo: true,
+        tokenBalance: TEST_DEMO_STARTING_TOKENS,
       },
       select: { id: true, email: true },
     });
     const transactionId = await createWalletPosting(tx, {
       userId: created.id,
-      amount: 50,
-      reason: "Demo account opening balance",
+      amount: TEST_DEMO_STARTING_TOKENS,
+      reason: "Testing demo account grant",
       idempotencyKey: `demo-seed:${created.id}`,
       actorId: created.id,
     });
@@ -37,9 +41,9 @@ async function main() {
       data: {
         transactionId,
         userId: created.id,
-        amount: 50,
-        balanceAfter: 50,
-        reason: "Demo account opening balance",
+        amount: TEST_DEMO_STARTING_TOKENS,
+        balanceAfter: TEST_DEMO_STARTING_TOKENS,
+        reason: "Testing demo account grant",
         idempotencyKey: `demo-seed:${created.id}`,
       },
     });

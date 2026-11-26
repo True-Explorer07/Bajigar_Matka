@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { isTestDemoEnabled } from "@/lib/demo";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const COOKIE_NAME = process.env.NODE_ENV === "production"
@@ -84,6 +85,7 @@ export async function getCurrentUser() {
           name: true,
           nickname: true,
           role: true,
+          isDemo: true,
           emailVerifiedAt: true,
           tokenBalance: true,
         },
@@ -91,6 +93,10 @@ export async function getCurrentUser() {
     },
   });
   if (!session) return null;
+  if (session.user.isDemo && !isTestDemoEnabled()) {
+    await db.userSession.deleteMany({ where: { tokenHash: hashToken(token) } });
+    return null;
+  }
   if (session.expiresAt <= new Date()) {
     await db.userSession.deleteMany({ where: { tokenHash: hashToken(token) } });
     return null;

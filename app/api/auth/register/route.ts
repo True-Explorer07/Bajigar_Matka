@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { consumeRateLimit, generateOtp, hashOtp, jsonError, normalizeEmail, verifySameOrigin } from "@/lib/auth";
+import { consumeRateLimit, createSession, generateOtp, hashOtp, jsonError, normalizeEmail, verifySameOrigin } from "@/lib/auth";
 import { sendOtpEmail } from "@/lib/email";
 import { createWalletPosting } from "@/lib/ledger";
+import { isTestDemoEnabled, TEST_DEMO_STARTING_TOKENS } from "@/lib/demo";
 
 const registrationSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -15,6 +16,7 @@ const registrationSchema = z.object({
     .regex(/[A-Z]/, "Password needs an uppercase letter.")
     .regex(/\d/, "Password needs a number.")
     .regex(/[^A-Za-z0-9]/, "Password needs a special character."),
+  demo: z.boolean().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -26,10 +28,15 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return jsonError(error instanceof z.ZodError ? error.issues[0]?.message ?? "Invalid registration details." : "Invalid request body.", 400);
   }
+  const isDemoSignup = body.demo === true;
+  if (isDemoSignup && !isTestDemoEnabled()) {
+    return jsonError("Testing demo signup is not available.", 404);
+  }
   const email = normalizeEmail(body.email);
   const otp = generateOtp();
   try {
-    if (!await consumeRateLimit(`register:${email}`, 3, 60)) {
+    const rateLimitKey = isDemoSignup ? `demo-register:${email}` : `register:${email}`;
+    if (!await consumeRateLimit(rateLimitKey, 3, 60)) {
       return jsonError("Too many signup attempts. Try again later.", 429);
     }
     const existing = await db.user.findFirst({
@@ -48,36 +55,50 @@ export async function POST(request: NextRequest) {
           name: body.name,
           nickname: body.nickname,
           passwordHash,
-          tokenBalance: 50,
+          isDemo: isDemoSignup,
+          tokenBalance: isDemoSignup ? TEST_DEMO_STARTING_TOKENS : 50,
         },
         select: { id: true },
       });
+      const startingTokens = isDemoSignup ? TEST_DEMO_STARTING_TOKENS : 50;
+      const reason = isDemoSignup ? "Testing demo signup grant" : "Registration bonus";
       const transactionId = await createWalletPosting(tx, {
         userId: created.id,
-        amount: 50,
-        reason: "Registration bonus",
-        idempotencyKey: `signup:${created.id}`,
+        amount: startingTokens,
+        reason,
+        idempotencyKey: isDemoSignup ? `demo-signup:${created.id}` : `signup:${created.id}`,
       });
       await tx.ledgerEntry.create({
         data: {
           transactionId,
           userId: created.id,
-          amount: 50,
-          balanceAfter: 50,
-          reason: "Registration bonus",
-          idempotencyKey: `signup:${created.id}`,
+          amount: startingTokens,
+          balanceAfter: startingTokens,
+          reason,
+          idempotencyKey: isDemoSignup ? `demo-signup:${created.id}` : `signup:${created.id}`,
         },
       });
-      await tx.otpChallenge.create({
-        data: {
-          userId: created.id,
-          purpose: "VERIFY_EMAIL",
-          codeHash: hashOtp(email, otp),
-          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-        },
-      });
+      if (!isDemoSignup) {
+        await tx.otpChallenge.create({
+          data: {
+            userId: created.id,
+            purpose: "VERIFY_EMAIL",
+            codeHash: hashOtp(email, otp),
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+          },
+        });
+      }
       return created;
     });
+
+    if (isDemoSignup) {
+      const response = NextResponse.json({
+        message: "Testing demo account created. Email verification was skipped.",
+        redirectTo: "/dashboard",
+      }, { status: 201 });
+      await createSession(user.id, response);
+      return response;
+    }
 
     try {
       await sendOtpEmail(email, otp);
