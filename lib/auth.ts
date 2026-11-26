@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { isTestDemoEnabled } from "@/lib/demo";
+import { isAllowedSameOrigin } from "@/lib/origin";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const COOKIE_NAME = process.env.NODE_ENV === "production"
@@ -111,14 +112,12 @@ export async function requireAdmin() {
 }
 
 export function verifySameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  const configuredOrigin = process.env.APP_URL;
-  if (!origin || !configuredOrigin) return false;
-  try {
-    return new URL(origin).origin === new URL(configuredOrigin).origin;
-  } catch {
-    return false;
-  }
+  return isAllowedSameOrigin(
+    request.headers.get("origin"),
+    request.nextUrl.origin,
+    process.env.APP_URL,
+    process.env.NODE_ENV,
+  );
 }
 
 export function jsonError(message: string, status: number) {

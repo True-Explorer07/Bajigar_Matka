@@ -4,6 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  balanceAfterDemoStake,
+  DEMO_SESSION_STORAGE_KEY,
+  parseDemoSession,
+  TEST_DEMO_STARTING_TOKENS,
+  type DemoPrediction,
+  type DemoSession,
+  type DemoSessionUser,
+} from "@/lib/demo-session";
+import {
   Crown, Home as HomeIcon, Trophy, Headset, Menu, Bell, ChevronRight,
   ChartNoAxesColumnIncreasing, Dice5, Clock3, ShieldCheck, Sparkles, UserRound,
   LogOut, CalendarDays, FileText, Users, Shuffle, History, CircleHelp,
@@ -22,6 +31,9 @@ type AdminAnalyticsItem = {
 type UserPrediction = {
   id:string; market:string; session:string; mode:string; number:string; stake:number; status:string; createdAt:string;
 };
+type AuthUser = {
+  id:string; email:string; name:string; nickname:string; role:"USER"|"ADMIN"; isDemo:boolean; emailVerified:boolean; tokenBalance:number;
+};
 type AdminUserOption = {
   id:string; email:string; nickname:string; role:"USER"|"ADMIN"; emailVerifiedAt:string|null; tokenBalance:number;
 };
@@ -37,6 +49,8 @@ const sessionSchedule = [
   { name:"Morning", betting:"06:00 AM–01:00 PM", result:"01:30 PM" },
   { name:"Evening", betting:"01:30–09:00 PM", result:"09:30 PM" }
 ] as const;
+const demoFirstNames = ["Aarav","Ananya","Ishaan","Kavya","Reyansh","Meera","Vivaan","Aadhya"];
+const demoLastNames = ["Sharma","Patel","Singh","Mehta","Rao","Kapoor","Das","Nair"];
 const navMain:NavigationItem[] = [
   {href:"/",label:"Home",icon:HomeIcon},
   {href:"/dashboard",label:"Dashboard",icon:LayoutDashboard},
@@ -71,9 +85,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const [submissionBusy,setSubmissionBusy] = useState(false);
   const [mobileMenu,setMobileMenu] = useState(false);
   const [nickname,setNickname] = useState("Lucky_King");
-  const [authUser,setAuthUser] = useState<{
-    id:string; email:string; name:string; nickname:string; role:"USER"|"ADMIN"; isDemo:boolean; emailVerified:boolean; tokenBalance:number;
-  }|null>(null);
+  const [authUser,setAuthUser] = useState<AuthUser|null>(null);
   const [publishedResults,setPublishedResults] = useState<PublishedResult[]>([]);
   const [userPredictions,setUserPredictions] = useState<UserPrediction[]>([]);
   const [predictionHistoryError,setPredictionHistoryError] = useState("");
@@ -83,7 +95,6 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const isAdminPage = pageKey==="admin" || pageKey.startsWith("admin/");
   const showAdminNavigation = isAdmin && isAdminPage;
   const [authStep,setAuthStep] = useState<"credentials"|"otp">("credentials");
-  const [demoSignup,setDemoSignup] = useState(false);
   const [otp,setOtp] = useState("");
   const [authBusy,setAuthBusy] = useState(false);
   const [authError,setAuthError] = useState("");
@@ -114,17 +125,38 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const heroVideoRef = useRef<HTMLVideoElement>(null);
   const latestResultVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(()=>{
+    try {
+      const saved = sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+      if (!demoSignupEnabled) {
+        if (saved) sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+      } else {
+        const demoSession = parseDemoSession(saved);
+        if (demoSession) {
+          setAuthUser(demoSession.user);
+          setNickname(demoSession.user.nickname);
+          setUserPredictions(demoSession.predictions);
+          setAuthLoading(false);
+          return;
+        }
+        if (saved) sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+      }
+    } catch (error) {
+      console.error("Temporary demo session could not be restored.",error);
+    }
     fetch("/api/auth/me")
       .then(async response=>{
         if(!response.ok) throw new Error("Could not load the signed-in account.");
         const data=await response.json();
-        if(data.user) {
+        if(data.user&&!sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY)) {
           setAuthUser(data.user);
           setNickname(data.user.nickname);
         }
       })
       .catch(error=>console.error("Session lookup failed.",error))
       .finally(()=>setAuthLoading(false));
+  },[demoSignupEnabled]);
+  useEffect(()=>{
+    if(!["home","games","results"].includes(pageKey)&&!pageKey.startsWith("games/")) return;
     fetch("/api/results")
       .then(async response=>{
         if(!response.ok) throw new Error("Could not load published results.");
@@ -132,7 +164,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         setPublishedResults(data.results);
       })
       .catch(error=>console.error("Published result lookup failed.",error));
-  },[]);
+  },[pageKey]);
   useEffect(()=>{
     const motionPreference=window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotionPreference=()=>{
@@ -190,7 +222,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       .catch(error=>setAdminAuditError(error instanceof Error?error.message:"Audit history could not be loaded."));
   },[authUser?.role,isAdminPage]);
   useEffect(()=>{
-    if(pageKey!=="my-play"||authUser?.role!=="USER") return;
+    if(pageKey!=="my-play"||authUser?.role!=="USER"||authUser.isDemo) return;
     fetch("/api/predictions")
       .then(async response=>{
         const data=await response.json();
@@ -199,7 +231,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         setPredictionHistoryError("");
       })
       .catch(error=>setPredictionHistoryError(error instanceof Error?error.message:"Prediction history could not be loaded."));
-  },[pageKey,authUser?.role]);
+  },[pageKey,authUser?.role,authUser?.isDemo]);
   const [session,setSession] = useState("Morning");
   const [selectedMarkets,setSelectedMarkets] = useState(regions.map(market=>market.slug));
   const [parchiMode,setParchiMode] = useState<"single"|"jodi">("single");
@@ -226,14 +258,77 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
 
   const notify = (msg:string) => { setToast(msg); window.setTimeout(()=>setToast(""),2800); };
   const signOutDemoUser = async () => {
+    if(authUser?.isDemo) {
+      try {
+        sessionStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+      } catch(error) {
+        notify(error instanceof Error?error.message:"Temporary demo session could not be cleared.");
+        return;
+      }
+      setAuthUser(null);
+      setUserPredictions([]);
+      setPredictionHistoryError("");
+      router.push("/");
+      return;
+    }
     try {
       const response=await fetch("/api/auth/logout",{method:"POST"});
       if(!response.ok) throw new Error((await response.json()).error||"Sign out failed.");
       setAuthUser(null);
+      setUserPredictions([]);
       router.push("/");
       router.refresh();
     } catch(error) {
       notify(error instanceof Error?error.message:"Sign out failed.");
+    }
+  };
+  const finishSignIn = async (redirectTo?:string) => {
+    const current=await fetch("/api/auth/me");
+    const session=await current.json();
+    if(!current.ok||!session.user) throw new Error(session.error||"Your account session could not be loaded.");
+    setAuthUser(session.user);
+    setNickname(session.user.nickname);
+    router.push(redirectTo||"/dashboard");
+    router.refresh();
+  };
+  const enterDemoAccount = () => {
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const currentSession=parseDemoSession(sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY));
+      if(currentSession) {
+        setAuthUser(currentSession.user);
+        setNickname(currentSession.user.nickname);
+        setUserPredictions(currentSession.predictions);
+        setAuthLoading(false);
+        router.push("/dashboard");
+        return;
+      }
+      const firstName=demoFirstNames[Math.floor(Math.random()*demoFirstNames.length)];
+      const lastName=demoLastNames[Math.floor(Math.random()*demoLastNames.length)];
+      const id=crypto.randomUUID();
+      const user:DemoSessionUser={
+        id:`demo-${id}`,
+        email:"",
+        name:`${firstName} ${lastName}`,
+        nickname:`${firstName}_${id.slice(0,6)}`,
+        role:"USER",
+        isDemo:true,
+        emailVerified:false,
+        tokenBalance:TEST_DEMO_STARTING_TOKENS,
+      };
+      const demoSession:DemoSession={user,predictions:[]};
+      sessionStorage.setItem(DEMO_SESSION_STORAGE_KEY,JSON.stringify(demoSession));
+      setAuthUser(user);
+      setNickname(user.nickname);
+      setUserPredictions([]);
+      setPredictionHistoryError("");
+      setAuthLoading(false);
+      router.push("/dashboard");
+    } catch(error) {
+      setAuthError(error instanceof Error?error.message:"Demo access could not be started.");
+    } finally {
+      setAuthBusy(false);
     }
   };
   const generateAdminDraw = async () => {
@@ -321,9 +416,40 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       return;
     }
     setSubmissionBusy(true);
-    const idempotencyKey=predictionIdempotencyKey||crypto.randomUUID();
-    setPredictionIdempotencyKey(idempotencyKey);
     try {
+      if(authUser.isDemo) {
+        const demoSession=parseDemoSession(sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY));
+        if(!demoSession||demoSession.user.id!==authUser.id) {
+          throw new Error("The temporary demo session expired. Start a new demo account.");
+        }
+        const stakeAmount=Number(stake);
+        const balance=balanceAfterDemoStake(authUser.tokenBalance,stakeAmount,selectedMarkets.length);
+        const createdAt=new Date().toISOString();
+        const newPredictions:DemoPrediction[]=selectedMarkets.map(market=>({
+          id:`demo-pick-${crypto.randomUUID()}`,
+          market:market==="delhi-ncr"?"DELHI_NCR":"MUMBAI",
+          session:session==="Morning"?"MORNING":"EVENING",
+          mode:parchiMode==="single"?"SINGLE":"JODI",
+          number:prediction,
+          stake:stakeAmount,
+          status:"SIMULATED",
+          createdAt,
+        }));
+        const updatedSession:DemoSession={
+          user:{...demoSession.user,tokenBalance:balance},
+          predictions:[...demoSession.predictions,...newPredictions],
+        };
+        sessionStorage.setItem(DEMO_SESSION_STORAGE_KEY,JSON.stringify(updatedSession));
+        setAuthUser(updatedSession.user);
+        setUserPredictions(updatedSession.predictions);
+        setPredictionIdempotencyKey("");
+        setSubmitted(true);
+        notify(`Demo picks simulated. ${balance} temporary tokens remain.`);
+        return;
+      }
+
+      const idempotencyKey=predictionIdempotencyKey||crypto.randomUUID();
+      setPredictionIdempotencyKey(idempotencyKey);
       const response=await fetch("/api/predictions",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
@@ -448,24 +574,18 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       try {
         const path=signup?(authStep==="otp"?"/api/auth/verify-otp":"/api/auth/register"):"/api/auth/login";
         const payload=signup
-          ?authStep==="otp"?{email,otp}:{name:fullName,nickname:authNickname,email,password,...(demoSignup?{demo:true}:{})}
+          ?authStep==="otp"?{email,otp}:{name:fullName,nickname:authNickname,email,password}
           :{email,password};
         const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
         const result=await response.json();
         if(!response.ok) throw new Error(result.error||"The request could not be completed.");
-        if(signup&&authStep==="credentials"&&!demoSignup) {
+        if(signup&&authStep==="credentials") {
           setAuthStep("otp");
           setPassword("");
           setConfirmPassword("");
           return;
         }
-        const current=await fetch("/api/auth/me");
-        const session=await current.json();
-        if(!current.ok||!session.user) throw new Error(session.error||"Your account session could not be loaded.");
-        setAuthUser(session.user);
-        setNickname(session.user.nickname);
-        router.push(result.redirectTo||"/dashboard");
-        router.refresh();
+        await finishSignIn(result.redirectTo);
       } catch(error) {
         setAuthError(error instanceof Error?error.message:"The request could not be completed.");
       } finally {
@@ -473,14 +593,14 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       }
     }}>
       {signup&&authStep==="credentials"&&<><div className="field"><label htmlFor="full-name">Full name</label><input id="full-name" value={fullName} onChange={e=>setFullName(e.target.value)} required maxLength={80} autoComplete="name" placeholder="Your name"/></div><div className="field"><label htmlFor="nickname">Public nickname</label><input id="nickname" value={authNickname} onChange={e=>setAuthNickname(e.target.value)} required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="Letters, numbers, underscores"/></div></>}
-      {signup&&demoSignupEnabled&&authStep==="credentials"&&<label className="demo-signup-option"><input type="checkbox" checked={demoSignup} onChange={e=>setDemoSignup(e.target.checked)}/><span><b>Testing demo account</b><small>Skip email verification and receive 1,000 non-redeemable demo coins. Testing only; unavailable in production.</small></span></label>}
       {signup&&authStep==="otp"?<div className="field"><label htmlFor="email-otp">Email verification code</label><input id="email-otp" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} required pattern="[0-9]{6}" maxLength={6} placeholder="6-digit code"/></div>:<><div className="field"><label htmlFor="email">Email address</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com"/></div>
       {(!signup||authStep==="credentials")&&<><div className="field"><label htmlFor="password">Password</label><div className="password-input"><input id="password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} autoComplete={signup?"new-password":"current-password"} placeholder="At least 8 characters"/><button className="password-toggle" type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></div>
       {signup&&<><div className="password-checklist" aria-live="polite">{passwordChecks.map(check=><div key={check.label} className={check.valid?"password-check valid":"password-check"}><CheckCircle2 size={13}/>{check.label}</div>)}</div><div className="field"><label htmlFor="confirm-password">Confirm password</label><div className="password-input"><input id="confirm-password" type={showConfirmPassword?"text":"password"} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="Re-enter your password"/><button className="password-toggle" type="button" aria-label={showConfirmPassword?"Hide confirmation":"Show confirmation"} onClick={()=>setShowConfirmPassword(!showConfirmPassword)}>{showConfirmPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div>{confirmPassword.length>0&&<small className={password===confirmPassword?"password-match":"password-mismatch"}>{password===confirmPassword?"Passwords match":"Passwords do not match"}</small>}</div></>}
       {!signup&&<div style={{textAlign:"right",fontSize:10,color:"#c29aff"}}><Link href="/support">Forgot password?</Link></div>}</>}
       </>}
-      <button className="btn" type="submit" disabled={authBusy} style={{width:"100%",marginTop:17}}>{authBusy?"Please wait…":signup?(authStep==="otp"?"Verify email":demoSignup?"Create demo account":"Create account"):"Login"} <ArrowRight size={14}/></button>
+      <button className="btn" type="submit" disabled={authBusy} style={{width:"100%",marginTop:17}}>{authBusy?"Please wait…":signup?(authStep==="otp"?"Verify email":"Create account"):"Login"} <ArrowRight size={14}/></button>
     </form>
+    {signup&&demoSignupEnabled&&<div className="demo-access"><span>OR</span><button className="btn secondary" type="button" disabled={authBusy} onClick={enterDemoAccount}>{authBusy?"Opening demo…":"Continue as demo"} <ArrowRight size={14}/></button><small>No signup, email, password, or database record. Uses a random profile and 1,000 temporary tokens; simulated play stays in this tab.</small></div>}
     {signup&&authStep==="otp"&&<div style={{textAlign:"center"}}><p className="muted" style={{fontSize:10}}>Code sent to {email}. Check spam if it is not in your inbox.</p><button className="btn secondary" type="button" disabled={authBusy} onClick={async()=>{setAuthBusy(true);setAuthError("");try{const response=await fetch("/api/auth/resend-otp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not resend the code.");notify(data.message);}catch(error){setAuthError(error instanceof Error?error.message:"Could not resend the code.");}finally{setAuthBusy(false);}}}>Resend verification code</button></div>}
     <p className="muted" style={{textAlign:"center",fontSize:11,marginTop:20}}>{signup?"Already registered? ":"New to BAJIGAR 007? "}<Link style={{color:"#d1a7ff",fontWeight:800}} href={signup?"/login":"/signup"}>{signup?"Login":"Create an account"}</Link></p>
     <p style={{fontSize:9,lineHeight:1.5,color:"#83778e",textAlign:"center"}}>Token-based free play only. Tokens cannot be exchanged for cash or prizes.</p>
@@ -546,7 +666,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
     return <><PageHeading sub="Choose one or both synchronized markets and make a Single or Jodi free-play prediction."/><div className="grid-2">{regions.map((market,index)=>GameCard({g:market,priority:index===0}))}</div><div className="card" style={{marginTop:16}}><h2 className="panel-title">Free-play Parchi board</h2><p className="muted" style={{fontSize:11,marginTop:-6}}>Currently viewing {g.name}. Select either or both markets; both Parchi modes are available.</p><div className="market-select">{regions.map(market=><label className="market-option" key={market.slug}><input type="checkbox" checked={selectedMarkets.includes(market.slug)} onChange={e=>{setSelectedMarkets(current=>e.target.checked?[...current,market.slug]:current.filter(slug=>slug!==market.slug));setSubmitted(false);}}/><span><b>{market.name}</b><small>Synchronized market</small></span></label>)}</div><div className="mode-tabs" role="group" aria-label="Parchi mode"><button type="button" className={parchiMode==="single"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="single"} onClick={()=>{setParchiMode("single");setPrediction("7");setSubmitted(false);}}>Single · 0–9</button><button type="button" className={parchiMode==="jodi"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="jodi"} onClick={()=>{setParchiMode("jodi");setPrediction("07");setSubmitted(false);}}>Jodi · 00–99</button></div><form onSubmit={doSubmit}><div className="field"><label htmlFor="prediction-session">Session</label><select id="prediction-session" value={session} onChange={e=>{if(e.target.value==="Morning"||e.target.value==="Evening")setSession(e.target.value);}}><option value="Morning">Morning · 06:00 AM–01:00 PM IST</option><option value="Evening">Evening · 01:30 PM–09:00 PM IST</option></select></div><div className="field"><span id="parchi-number-label" className="field-label">{parchiMode==="single"?"Select one digit":"Select a Jodi number"}</span>{parchiMode==="single"?<div className="number-grid single-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:10},(_,i)=><button type="button" key={i} className={prediction===String(i)?"number-choice selected":"number-choice"} aria-pressed={prediction===String(i)} onClick={()=>{setPrediction(String(i));setSubmitted(false);}}>{i}</button>)}</div>:<div className="number-grid jodi-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:100},(_,i)=>{const value=String(i).padStart(2,"0");return <button type="button" key={value} className={prediction===value?"number-choice selected":"number-choice"} aria-pressed={prediction===value} onClick={()=>{setPrediction(value);setSubmitted(false);}}>{value}</button>;})}</div>}</div><div className="field"><label htmlFor="prediction-stake">Token stake per selected market</label><input id="prediction-stake" type="number" min="1" max="100000" step="1" value={stake} onChange={e=>setStake(e.target.value)} required/></div><p className="muted" style={{fontSize:10}}>Stake is deducted when accepted. Tokens have no cash value; results are independent of predictions and participant counts.</p><button className="btn" disabled={submitted||submissionBusy||selectedMarkets.length===0}>{submissionBusy?"Submitting…":submitted?"Prediction submitted":"Submit prediction"}</button>{selectedMarkets.length===0&&<p className="password-mismatch" role="alert">Select at least one market to continue.</p>}</form></div></>;
   };
 
-  const Dashboard = () => <><PageHeading sub="Your account balance and free-play access."/><div className="stat-grid"><div className="stat"><small>Available tokens</small><strong>{authUser?.tokenBalance??0}</strong><small>Non-redeemable · no cash value</small></div></div><div className="card" style={{marginTop:15}}><h3 className="panel-title">Place a prediction</h3><p className="muted" style={{fontSize:11}}>Choose either market and mode; the token stake is checked and deducted atomically by the server.</p><Link href="/games" className="btn">Explore markets</Link></div></>;
+  const Dashboard = () => <><PageHeading sub={authUser?.isDemo?"Temporary demo account · session-only free play.":"Your account balance and free-play access."}/>{authUser?.isDemo&&<div className="notice" style={{marginBottom:14}}>Demo profile and simulated picks are stored only in this browser tab. They are not sent to the server and clear when you sign out or close the tab.</div>}<div className="stat-grid"><div className="stat"><small>Available tokens</small><strong>{authUser?.tokenBalance??0}</strong><small>Non-redeemable · no cash value</small></div></div><div className="card" style={{marginTop:15}}><h3 className="panel-title">Place a prediction</h3><p className="muted" style={{fontSize:11}}>{authUser?.isDemo?"Explore the free-play board to simulate picks with temporary tokens.":"Choose either market and mode; the token stake is checked and deducted atomically by the server."}</p><Link href="/games" className="btn">Explore markets</Link></div></>;
 
   const Results = () => {
     const latestPublishedResult=publishedResults.find(result=>result.result!==null);
@@ -567,11 +687,11 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
 
   const Charts = () => <><PageHeading sub="Public date-wise monthly result history. All values shown here are clearly marked illustrative demo data."/><div className="grid-2"><div className="card"><h3 className="panel-title">Demo activity by market</h3>{regions.map((g,i)=><div key={g.slug} style={{margin:"18px 0"}}><div className="list-row" style={{border:0,padding:"0 0 8px"}}><span>{g.name}</span><b>{[72,48][i]}%</b></div><div className="progress"><span style={{width:`${[72,48][i]}%`}}/></div></div>)}</div><div className="card"><h3 className="panel-title">Recent activity</h3><div style={{height:180,display:"flex",alignItems:"end",gap:12,padding:"15px 8px"}}>{[35,55,42,77,60,88,53].map((v,i)=><div key={i} style={{flex:1,height:`${v}%`,borderRadius:"7px 7px 2px 2px",background:"linear-gradient(180deg,#d9ff4f,#a87920)",position:"relative"}}><span style={{position:"absolute",bottom:-19,left:"50%",transform:"translateX(-50%)",fontSize:9,color:"#8f849e"}}>{["M","T","W","T","F","S","S"][i]}</span></div>)}</div></div></div><div className="card" style={{marginTop:16}}><h3 className="panel-title">November 2026 · Monthly demo chart</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Market</th><th>Morning Single</th><th>Evening Jodi</th><th>Data</th></tr></thead><tbody>{["25","24","23","22","21","20"].map((day,i)=><tr key={day}><td>{day} Nov 2026</td><td>{regions[i%2].name}</td><td>{["7","2","9","0","4","6"][i]}</td><td>{["07","42","91","08","33","65"][i]}</td><td><span className="badge">Illustrative</span></td></tr>)}</tbody></table></div></div><p className="muted" style={{fontSize:10,marginTop:13}}>Charts are illustrative only. Past outcomes do not influence or predict independent demo results.</p></>;
 
-  const Points = () => <><PageHeading sub="Token balance from your account ledger. Tokens have no cash value."/><div className="card" style={{maxWidth:500}}><div className="muted" style={{fontSize:11}}>Available tokens</div><div style={{fontSize:38,fontWeight:900,color:"#f3ce76",margin:"8px 0"}}>{authUser?.tokenBalance??0} <span style={{fontSize:12}}>TOKENS</span></div><span className="badge">Non-transferable · Non-redeemable</span></div></>;
+  const Points = () => <><PageHeading sub={authUser?.isDemo?"Temporary token balance for this browser session.":"Token balance from your account ledger. Tokens have no cash value."}/><div className="card" style={{maxWidth:500}}><div className="muted" style={{fontSize:11}}>Available tokens</div><div style={{fontSize:38,fontWeight:900,color:"#f3ce76",margin:"8px 0"}}>{authUser?.tokenBalance??0} <span style={{fontSize:12}}>TOKENS</span></div><span className="badge">Non-transferable · Non-redeemable</span></div></>;
 
   const Membership = () => <><PageHeading sub="Optional cosmetic and convenience features. Membership never affects predictions or results."/><div className="grid-3">{[{name:"Free",price:"₹0",color:"#a99ab8",items:["Basic dashboard","Free-play access","Basic result history","Standard support"]},{name:"Gold Premium",price:"₹499",color:"#f0c66a",items:["Gold profile badge","Exclusive themes","Ad-free interface","Advanced history charts","Premium support"]},{name:"Diamond Premium",price:"₹999",color:"#a9c9ff",items:["All Gold benefits","Diamond profile badge","Exclusive themes","Saved chart filters","Priority support"]}].map((p,i)=><div className="card" key={p.name} style={{borderColor:i===1?"#84612f":i===2?"#4c6387":"#49365b"}}><div style={{display:"flex",alignItems:"center",gap:8,color:p.color}}>{i===2?<Gem/>:i===1?<Crown/>:<Sparkles/>}<b>{p.name}</b></div><div style={{fontSize:29,fontWeight:900,margin:"15px 0"}}>{p.price}<span className="muted" style={{fontSize:10,fontWeight:400}}>/ month</span></div>{p.items.map(x=><div className="list-row" key={x}><span>{x}</span><CheckCircle2 size={14} color="#7ad8a9"/></div>)}<button className={`btn ${i===1?"gold":"secondary"}`} style={{width:"100%",marginTop:15}} onClick={()=>notify("Membership checkout is a non-functional frontend placeholder.")}>{i===0?"Current plan":"Preview plan"}</button></div>)}</div><p className="muted" style={{fontSize:10,marginTop:14}}>Illustrative prices only. No payment processing is connected. Membership benefits are separate from points and game participation.</p></>;
 
-  const Profile = () => <><PageHeading sub="Your account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>{authUser?.isDemo&&!authUser.emailVerified?"Testing demo account · email not verified":authUser?.emailVerified?"Verified account":"Account not verified"}</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div><div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div><div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
+  const Profile = () => <><PageHeading sub="Your account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>{authUser?.isDemo?"Temporary demo session · not a registered account":authUser?.emailVerified?"Verified account":"Account not verified"}</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div>{authUser?.isDemo?<div className="notice">No email or password was collected or stored.</div>:<div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div>}<div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
 
   const Support = () => <><PageHeading sub="Find answers or send a support request."/><div className="grid-2"><div className="card"><CircleHelp size={24} color="#c49aff"/><h3 className="panel-title" style={{marginTop:12}}>Frequently asked questions</h3>{["How do I create an account?","How are demo points used?","When do sessions open?","How are Parchi results generated?"].map(q=><div className="list-row" key={q}><span>{q}</span><ChevronRight size={14}/></div>)}</div><div className="card"><h3 className="panel-title">Contact support</h3><div className="field"><label htmlFor="support-subject">Subject</label><input id="support-subject" placeholder="What do you need help with?"/></div><div className="field"><label htmlFor="support-message">Message</label><textarea id="support-message" rows={4} placeholder="Describe your question"/></div><button className="btn" onClick={()=>notify("Support form is a frontend demo; connect a backend to send tickets.")}>Submit request</button></div></div></>;
 
@@ -598,7 +718,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
 
   if(isAuth) return <main className="app-bg" style={{minHeight:"100vh",padding:"20px"}}><div style={{maxWidth:1100,margin:"0 auto"}}><Link href="/" className="brand"><span className="brand-mark logo-pulse"><Crown size={21}/></span><span>BAJIGAR <em style={{color:"#f3c65c",fontStyle:"normal"}}>007</em></span></Link>{Auth({signup:pageKey==="signup"})}</div>{toast&&<div className="toast">{toast}</div>}</main>;
 
-  return <main className="app-bg"><div className="shell">{Sidebar()}<div className="main">{Header()}{mobileMenu&&<div id="mobile-navigation" className="card" style={{marginTop:10,display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:5}}>{visibleNav.map(item=><Link key={item.href} className="nav-link" href={item.href} onClick={()=>setMobileMenu(false)}><item.icon size={15}/>{item.label}</Link>)}</div>}{content}<footer style={{borderTop:"1px solid #2b2035",marginTop:30,padding:"18px 0",fontSize:10,color:"#81758d",display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><span>© 2026 BAJIGAR 007</span><span>Free play · Tokens have no cash value</span></footer></div></div>
+  return <main className="app-bg"><div className="shell">{Sidebar()}<div className="main">{Header()}{authUser?.isDemo&&pageKey!=="dashboard"&&<div className="notice" role="status" style={{marginTop:10}}>Temporary demo session · simulated picks and tokens stay in this tab only.</div>}{mobileMenu&&<div id="mobile-navigation" className="card" style={{marginTop:10,display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:5}}>{visibleNav.map(item=><Link key={item.href} className="nav-link" href={item.href} onClick={()=>setMobileMenu(false)}><item.icon size={15}/>{item.label}</Link>)}</div>}{content}<footer style={{borderTop:"1px solid #2b2035",marginTop:30,padding:"18px 0",fontSize:10,color:"#81758d",display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><span>© 2026 BAJIGAR 007</span><span>Free play · Tokens have no cash value</span></footer></div></div>
     <nav className="bottom-nav" aria-label="Primary navigation"><Link className={pageKey==="home"?"active":""} href="/"><HomeIcon/><span>Home</span></Link>{showAdminNavigation?<Link className={pageKey==="admin/draws"?"active":""} href="/admin/draws"><Shuffle/><span>Draw</span></Link>:isUser?<Link className={pageKey==="my-play"?"active":""} href="/my-play"><Trophy/><span>My Play</span></Link>:<Link className={pageKey==="games"?"active":""} href="/games"><Dice5/><span>Markets</span></Link>}{showAdminNavigation?<Link className={pageKey==="admin/sessions"?"active":""} href="/admin/sessions"><CalendarDays/><span>Sessions</span></Link>:isUser?<Link className={pageKey==="points"?"active":""} href="/points"><Gem/><span>Tokens</span></Link>:<Link className={pageKey==="charts"?"active":""} href="/charts"><ChartNoAxesColumnIncreasing/><span>Charts</span></Link>}<Link className={pageKey==="results"?"active":""} href="/results"><ChartNoAxesColumnIncreasing/><span>Results</span></Link>{showAdminNavigation?<Link className={pageKey==="admin"?"active":""} href="/admin"><ShieldCheck/><span>Admin</span></Link>:isUser?<Link className={pageKey==="profile"?"active":""} href="/profile"><UserRound/><span>Account</span></Link>:isAdmin?<Link className={pageKey==="games"?"active":""} href="/games"><Dice5/><span>Markets</span></Link>:<Link className={pageKey==="login"?"active":""} href="/login"><UserRound/><span>Login</span></Link>}</nav>
     {toast&&<div className="toast">{toast}</div>}
   </main>;

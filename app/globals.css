@@ -109,11 +109,10 @@ button, input, select, textarea { font: inherit; }
 .password-check.valid svg {color:#b9f08a;}
 .password-match {color:#8af0c1;font-size:10px;}
 .password-mismatch {color:#ff9b9b;font-size:10px;}
-.demo-signup-option {display:flex;align-items:flex-start;gap:10px;margin:12px 0;padding:12px;border:1px solid #6f5c27;border-radius:12px;background:#28210f;color:#f0d889;cursor:pointer;}
-.demo-signup-option input {width:16px;height:16px;margin:1px 0 0;accent-color:#d9ff4f;flex:none;}
-.demo-signup-option span {display:grid;gap:4px;}
-.demo-signup-option b {font-size:11px;}
-.demo-signup-option small {color:#d4c89e;font-size:10px;line-height:1.5;}
+.demo-access {display:grid;gap:9px;margin-top:16px;text-align:center;}
+.demo-access > span {color:#81758d;font-size:9px;font-weight:800;letter-spacing:1px;}
+.demo-access .btn {width:100%;margin:0;}
+.demo-access small {color:#a99bb3;font-size:10px;line-height:1.5;}
 .demo-login {display:grid;gap:8px;margin-top:18px;text-align:center;}
 .notice {padding:11px 13px;border:1px solid #6f5c27;border-radius:11px;background:#28210f;color:#f0d889;font-size:10px;line-height:1.55;}
 .market-select {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 18px;}

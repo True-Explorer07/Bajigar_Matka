@@ -7,12 +7,11 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "tsx --test tests/schedule.test.ts tests/ledger.test.ts tests/demo.test.ts",
+    "test": "tsx --test tests/schedule.test.ts tests/ledger.test.ts tests/demo.test.ts tests/demo-session.test.ts tests/origin.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
-    "db:bootstrap-demo": "tsx scripts/bootstrap-demo.ts"
+    "db:bootstrap-admin": "tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
