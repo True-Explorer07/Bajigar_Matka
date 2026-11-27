@@ -49,7 +49,7 @@ The script refuses to overwrite an existing account, hashes the password, and re
 
 - Server-side email/password signup, 6-digit email OTP verification and resend, login/logout, opaque database-backed HttpOnly sessions, role-based authorization, and database-backed per-email throttles.
 - Standard OTP signup grants 50 non-redeemable tokens, recorded in the ledger. Explicitly enabled demo access creates a temporary random profile in the current browser session and simulates token spending and picks locally without database credentials or records.
-- Scheduled Single/Jodi prediction endpoints for either or both markets. Stake deduction, prediction creation, idempotency, and ledger entries are committed transactionally; insufficient balance and closed windows are rejected.
+- Scheduled Single/Jodi prediction endpoints for either or both synchronized markets. Both regions share the same IST session window, each stake must be at least 51 tokens, and stake deduction, prediction creation, idempotency, and ledger entries are committed transactionally.
 - Independent server-side draw generation during correction windows; reason-required admin corrections; result publication only at/after the scheduled result time; transactional winner settlement (10× Single / 100× Jodi); public finalized results.
 - Admin-only token adjustments, participant-count analytics, account listing, and audit history. Participant counts do not influence result generation.
 - PostgreSQL constraints enforce user/treasury account identity and non-zero postings; deferred triggers require each wallet entry to match exactly two balanced postings. Ledger and audit rows are immutable to updates/deletes.
@@ -60,7 +60,7 @@ The script refuses to overwrite an existing account, hashes the password, and re
 - Database migrations and real email delivery have not been run because this workspace has no Neon or Resend credentials. Configure them locally, apply migrations, and complete an end-to-end account/prediction/draw verification before production.
 - Public monthly charts remain illustrative; the market activity, membership purchase flow, editable profile, support form, and full user-management tools are not backed by APIs. They must not be presented as live/functional.
 - No payment or cash redemption functionality is included or intended. Tokens have no monetary value.
-- The public schedule shows IST betting windows and result announcement times only: morning betting 06:00 AM–01:00 PM, result 01:30 PM; evening betting 01:30–09:00 PM, result 09:30 PM. Correction windows are enforced server-side and are not shown to users.
+- Both Delhi-NCR and Mumbai use the same IST schedule: morning betting 06:00 AM–01:00 PM, result 01:30 PM; evening betting 01:30–09:00 PM, result 09:30 PM. Correction windows are enforced server-side and are not shown to users.
 
 ## Validation
 

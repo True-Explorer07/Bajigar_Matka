@@ -1,3 +1,5 @@
+import { MAXIMUM_PREDICTION_STAKE, MINIMUM_PREDICTION_STAKE } from "./prediction-rules";
+
 export const TEST_DEMO_STARTING_TOKENS = 1_000;
 export const DEMO_SESSION_STORAGE_KEY = "bajigar.demo.session";
 
@@ -75,8 +77,8 @@ export function parseDemoSession(serialized: string | null): DemoSession | null 
 
 export function balanceAfterDemoStake(balance: number, stake: number, marketCount: number) {
   if (!Number.isSafeInteger(balance) || balance < 0) throw new RangeError("Invalid demo token balance.");
-  if (!Number.isSafeInteger(stake) || stake < 1 || stake > 100_000) {
-    throw new RangeError("Enter a whole-number stake between 1 and 100,000.");
+  if (!Number.isSafeInteger(stake) || stake < MINIMUM_PREDICTION_STAKE || stake > MAXIMUM_PREDICTION_STAKE) {
+    throw new RangeError(`Enter a whole-number stake between ${MINIMUM_PREDICTION_STAKE} and ${MAXIMUM_PREDICTION_STAKE}.`);
   }
   if (!Number.isSafeInteger(marketCount) || marketCount < 1 || marketCount > 2) {
     throw new RangeError("Select one or two markets.");

@@ -19,6 +19,8 @@ import {
   Gem, ArrowRight, CheckCircle2, Ticket, LayoutDashboard, Eye, EyeOff
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { MAXIMUM_PREDICTION_STAKE, MINIMUM_PREDICTION_STAKE } from "@/lib/prediction-rules";
+import { getIstScheduleTime, getOpenBettingSession } from "@/lib/schedule";
 
 type Props = { pageKey: string; demoSignupEnabled: boolean };
 type NavigationItem = { href: string; label: string; icon: LucideIcon };
@@ -41,8 +43,8 @@ type AdminAuditItem = {
   id:string; action:string; targetType:string; targetId:string|null; metadata:Record<string,unknown>|null; createdAt:string; actor:{email:string;nickname:string}|null;
 };
 const regions = [
-  { slug:"delhi-ncr", name:"Delhi-NCR", city:"Synchronized twin market", time:"06:00 AM–01:00 PM · result at 01:30 PM" },
-  { slug:"mumbai", name:"Mumbai", city:"Synchronized twin market", time:"01:30–09:00 PM · result at 09:30 PM" }
+  { slug:"delhi-ncr", name:"Delhi-NCR", city:"Synchronized twin market", time:"Morning 06:00 AM–01:00 PM · Evening 01:30–09:00 PM IST" },
+  { slug:"mumbai", name:"Mumbai", city:"Synchronized twin market", time:"Morning 06:00 AM–01:00 PM · Evening 01:30–09:00 PM IST" }
 ];
 type Market = typeof regions[number];
 const sessionSchedule = [
@@ -81,7 +83,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const [prediction,setPrediction] = useState("7");
   const [submitted,setSubmitted] = useState(false);
   const [predictionIdempotencyKey,setPredictionIdempotencyKey] = useState("");
-  const [stake,setStake] = useState("1");
+  const [stake,setStake] = useState(String(MINIMUM_PREDICTION_STAKE));
   const [submissionBusy,setSubmissionBusy] = useState(false);
   const [mobileMenu,setMobileMenu] = useState(false);
   const [nickname,setNickname] = useState("Lucky_King");
@@ -232,9 +234,26 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       })
       .catch(error=>setPredictionHistoryError(error instanceof Error?error.message:"Prediction history could not be loaded."));
   },[pageKey,authUser?.role,authUser?.isDemo]);
-  const [session,setSession] = useState("Morning");
+  const [session,setSession] = useState<"Morning"|"Evening">("Morning");
+  const [scheduleMinuteOfDay,setScheduleMinuteOfDay] = useState<number|null>(null);
   const [selectedMarkets,setSelectedMarkets] = useState(regions.map(market=>market.slug));
   const [parchiMode,setParchiMode] = useState<"single"|"jodi">("single");
+  useEffect(()=>{
+    if(!pageKey.startsWith("games")) {
+      setScheduleMinuteOfDay(null);
+      return;
+    }
+    const synchronizeSchedule=()=>{
+      const {minuteOfDay}=getIstScheduleTime();
+      const openSession=getOpenBettingSession(minuteOfDay);
+      setScheduleMinuteOfDay(minuteOfDay);
+      if(openSession) setSession(openSession==="MORNING"?"Morning":"Evening");
+    };
+    synchronizeSchedule();
+    const interval=window.setInterval(synchronizeSchedule,15_000);
+    return ()=>window.clearInterval(interval);
+  },[pageKey]);
+  const openBettingSession=scheduleMinuteOfDay===null?null:getOpenBettingSession(scheduleMinuteOfDay);
   const isAuth = pageKey==="login" || pageKey==="signup";
   const isAccountPage = ["dashboard","my-play","points","profile"].includes(pageKey);
   const publicNav = [
@@ -415,6 +434,17 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       router.push("/login");
       return;
     }
+    const selectedSession=session==="Morning"?"MORNING":"EVENING";
+    const {minuteOfDay}=getIstScheduleTime();
+    const currentSession=getOpenBettingSession(minuteOfDay);
+    setScheduleMinuteOfDay(minuteOfDay);
+    if(currentSession!==selectedSession) {
+      if(currentSession) setSession(currentSession==="MORNING"?"Morning":"Evening");
+      notify(currentSession
+        ?`Only the ${currentSession==="MORNING"?"morning":"evening"} session is open for both regions right now.`
+        :"Betting is currently closed for both regions.");
+      return;
+    }
     setSubmissionBusy(true);
     try {
       if(authUser.isDemo) {
@@ -547,7 +577,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         <Link href="/games" className="btn gold">Explore Markets <ArrowRight size={14}/></Link>
       </div>
     </section>
-    <div className="ticker"><span className="live-dot"/><b style={{color:"#f08a9a"}}>TODAY&apos;S BOARD</b><span>Delhi-NCR · Morning</span><span className="muted">|</span><span>Mumbai · Evening</span><span className="muted">|</span><span>Results shown after server finalization</span></div>
+    <div className="ticker"><span className="live-dot"/><b style={{color:"#f08a9a"}}>TODAY&apos;S BOARD</b><span>Delhi-NCR &amp; Mumbai · same IST sessions</span><span className="muted">|</span><span>Results shown after server finalization</span></div>
     <div className="quick-grid">
       <Link href="/games" className="quick"><Dice5 size={25}/><span>Twin Markets</span></Link>
       <Link href="/results" className="quick"><History size={25}/><span>Today&apos;s Results</span></Link>
@@ -663,7 +693,49 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
 
   const GameDetail = () => {
     const g=regions.find(x=>pageKey.endsWith(x.slug))||regions[0];
-    return <><PageHeading sub="Choose one or both synchronized markets and make a Single or Jodi free-play prediction."/><div className="grid-2">{regions.map((market,index)=>GameCard({g:market,priority:index===0}))}</div><div className="card" style={{marginTop:16}}><h2 className="panel-title">Free-play Parchi board</h2><p className="muted" style={{fontSize:11,marginTop:-6}}>Currently viewing {g.name}. Select either or both markets; both Parchi modes are available.</p><div className="market-select">{regions.map(market=><label className="market-option" key={market.slug}><input type="checkbox" checked={selectedMarkets.includes(market.slug)} onChange={e=>{setSelectedMarkets(current=>e.target.checked?[...current,market.slug]:current.filter(slug=>slug!==market.slug));setSubmitted(false);}}/><span><b>{market.name}</b><small>Synchronized market</small></span></label>)}</div><div className="mode-tabs" role="group" aria-label="Parchi mode"><button type="button" className={parchiMode==="single"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="single"} onClick={()=>{setParchiMode("single");setPrediction("7");setSubmitted(false);}}>Single · 0–9</button><button type="button" className={parchiMode==="jodi"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="jodi"} onClick={()=>{setParchiMode("jodi");setPrediction("07");setSubmitted(false);}}>Jodi · 00–99</button></div><form onSubmit={doSubmit}><div className="field"><label htmlFor="prediction-session">Session</label><select id="prediction-session" value={session} onChange={e=>{if(e.target.value==="Morning"||e.target.value==="Evening")setSession(e.target.value);}}><option value="Morning">Morning · 06:00 AM–01:00 PM IST</option><option value="Evening">Evening · 01:30 PM–09:00 PM IST</option></select></div><div className="field"><span id="parchi-number-label" className="field-label">{parchiMode==="single"?"Select one digit":"Select a Jodi number"}</span>{parchiMode==="single"?<div className="number-grid single-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:10},(_,i)=><button type="button" key={i} className={prediction===String(i)?"number-choice selected":"number-choice"} aria-pressed={prediction===String(i)} onClick={()=>{setPrediction(String(i));setSubmitted(false);}}>{i}</button>)}</div>:<div className="number-grid jodi-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:100},(_,i)=>{const value=String(i).padStart(2,"0");return <button type="button" key={value} className={prediction===value?"number-choice selected":"number-choice"} aria-pressed={prediction===value} onClick={()=>{setPrediction(value);setSubmitted(false);}}>{value}</button>;})}</div>}</div><div className="field"><label htmlFor="prediction-stake">Token stake per selected market</label><input id="prediction-stake" type="number" min="1" max="100000" step="1" value={stake} onChange={e=>setStake(e.target.value)} required/></div><p className="muted" style={{fontSize:10}}>Stake is deducted when accepted. Tokens have no cash value; results are independent of predictions and participant counts.</p><button className="btn" disabled={submitted||submissionBusy||selectedMarkets.length===0}>{submissionBusy?"Submitting…":submitted?"Prediction submitted":"Submit prediction"}</button>{selectedMarkets.length===0&&<p className="password-mismatch" role="alert">Select at least one market to continue.</p>}</form></div></>;
+    const selectedSession=session==="Morning"?"MORNING":"EVENING";
+    const sessionStatus=scheduleMinuteOfDay===null
+      ?"Checking the shared IST schedule…"
+      :openBettingSession
+        ?`The ${openBettingSession==="MORNING"?"morning":"evening"} session is open for both Delhi-NCR and Mumbai.`
+        :"Betting is currently closed for both Delhi-NCR and Mumbai.";
+    return <>
+      <PageHeading sub="Choose one or both synchronized markets and make a Single or Jodi free-play prediction."/>
+      <div className="grid-2">{regions.map((market,index)=>GameCard({g:market,priority:index===0}))}</div>
+      <div className="card" style={{marginTop:16}}>
+        <h2 className="panel-title">Free-play Parchi board</h2>
+        <p className="muted" style={{fontSize:11,marginTop:-6}}>Currently viewing {g.name}. Select either or both markets; both Parchi modes use the same session window.</p>
+        <div className="market-select">{regions.map(market=><label className="market-option" key={market.slug}><input type="checkbox" checked={selectedMarkets.includes(market.slug)} onChange={e=>{setSelectedMarkets(current=>e.target.checked?[...current,market.slug]:current.filter(slug=>slug!==market.slug));setSubmitted(false);}}/><span><b>{market.name}</b><small>Synchronized market</small></span></label>)}</div>
+        <div className="mode-tabs" role="group" aria-label="Parchi mode">
+          <button type="button" className={parchiMode==="single"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="single"} onClick={()=>{setParchiMode("single");setPrediction("7");setSubmitted(false);}}>Single · 0–9</button>
+          <button type="button" className={parchiMode==="jodi"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="jodi"} onClick={()=>{setParchiMode("jodi");setPrediction("07");setSubmitted(false);}}>Jodi · 00–99</button>
+        </div>
+        <form onSubmit={doSubmit}>
+          <div className="field">
+            <label htmlFor="prediction-session">Session</label>
+            <select id="prediction-session" value={session} disabled={openBettingSession===null} onChange={e=>{if(e.target.value==="Morning"||e.target.value==="Evening")setSession(e.target.value);}}>
+              <option value="Morning" disabled={openBettingSession!=="MORNING"}>Morning · 06:00 AM–01:00 PM IST</option>
+              <option value="Evening" disabled={openBettingSession!=="EVENING"}>Evening · 01:30 PM–09:00 PM IST</option>
+            </select>
+          </div>
+          <p className="muted" role="status" style={{fontSize:10}}>{sessionStatus}</p>
+          <div className="field">
+            <span id="parchi-number-label" className="field-label">{parchiMode==="single"?"Select one digit":"Select a Jodi number"}</span>
+            {parchiMode==="single"
+              ?<div className="number-grid single-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:10},(_,i)=><button type="button" key={i} className={prediction===String(i)?"number-choice selected":"number-choice"} aria-pressed={prediction===String(i)} onClick={()=>{setPrediction(String(i));setSubmitted(false);}}>{i}</button>)}</div>
+              :<div className="number-grid jodi-grid" role="group" aria-labelledby="parchi-number-label">{Array.from({length:100},(_,i)=>{const value=String(i).padStart(2,"0");return <button type="button" key={value} className={prediction===value?"number-choice selected":"number-choice"} aria-pressed={prediction===value} onClick={()=>{setPrediction(value);setSubmitted(false);}}>{value}</button>;})}</div>}
+          </div>
+          <div className="field">
+            <label htmlFor="prediction-stake">Token stake per selected market</label>
+            <input id="prediction-stake" type="number" min={MINIMUM_PREDICTION_STAKE} max={MAXIMUM_PREDICTION_STAKE} step="1" value={stake} onChange={e=>setStake(e.target.value)} required/>
+            <small className="muted">Minimum {MINIMUM_PREDICTION_STAKE} tokens; applies to each selected market.</small>
+          </div>
+          <p className="muted" style={{fontSize:10}}>Stake is deducted when accepted. Tokens have no cash value; results are independent of predictions and participant counts.</p>
+          <button className="btn" disabled={submitted||submissionBusy||selectedMarkets.length===0||openBettingSession!==selectedSession}>{submissionBusy?"Submitting…":submitted?"Prediction submitted":"Submit prediction"}</button>
+          {selectedMarkets.length===0&&<p className="password-mismatch" role="alert">Select at least one market to continue.</p>}
+        </form>
+      </div>
+    </>;
   };
 
   const Dashboard = () => <><PageHeading sub={authUser?.isDemo?"Temporary demo account · session-only free play.":"Your account balance and free-play access."}/>{authUser?.isDemo&&<div className="notice" style={{marginBottom:14}}>Demo profile and simulated picks are stored only in this browser tab. They are not sent to the server and clear when you sign out or close the tab.</div>}<div className="stat-grid"><div className="stat"><small>Available tokens</small><strong>{authUser?.tokenBalance??0}</strong><small>Non-redeemable · no cash value</small></div></div><div className="card" style={{marginTop:15}}><h3 className="panel-title">Place a prediction</h3><p className="muted" style={{fontSize:11}}>{authUser?.isDemo?"Explore the free-play board to simulate picks with temporary tokens.":"Choose either market and mode; the token stake is checked and deducted atomically by the server."}</p><Link href="/games" className="btn">Explore markets</Link></div></>;

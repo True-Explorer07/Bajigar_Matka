@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getIstScheduleTime, isBettingOpen, isCorrectionOpen, isResultTime } from "../lib/schedule";
+import { getIstScheduleTime, getOpenBettingSession, isBettingOpen, isCorrectionOpen, isResultTime } from "../lib/schedule";
 
 test("morning betting is open from 06:00 until 13:00 IST", () => {
   assert.equal(isBettingOpen("MORNING", 359), false);
@@ -14,6 +14,14 @@ test("evening betting is open from 13:30 until 21:00 IST", () => {
   assert.equal(isBettingOpen("EVENING", 810), true);
   assert.equal(isBettingOpen("EVENING", 1259), true);
   assert.equal(isBettingOpen("EVENING", 1260), false);
+});
+
+test("only the shared active session is open for both synchronized markets", () => {
+  assert.equal(getOpenBettingSession(510), "MORNING");
+  assert.equal(isBettingOpen("EVENING", 510), false);
+  assert.equal(getOpenBettingSession(870), "EVENING");
+  assert.equal(isBettingOpen("MORNING", 870), false);
+  assert.equal(getOpenBettingSession(795), null);
 });
 
 test("correction and publication windows follow the configured IST boundaries", () => {

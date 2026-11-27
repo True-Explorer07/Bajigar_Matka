@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getCurrentUser, jsonError, verifySameOrigin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createWalletPosting } from "@/lib/ledger";
+import { MAXIMUM_PREDICTION_STAKE, MINIMUM_PREDICTION_STAKE } from "@/lib/prediction-rules";
 import { getIstScheduleTime, isBettingOpen } from "@/lib/schedule";
 
 const schema = z.object({
@@ -10,7 +11,9 @@ const schema = z.object({
   session: z.enum(["MORNING", "EVENING"]),
   mode: z.enum(["SINGLE", "JODI"]),
   number: z.string(),
-  stake: z.number().int().min(1).max(100_000),
+  stake: z.number().int()
+    .min(MINIMUM_PREDICTION_STAKE, `Stake must be at least ${MINIMUM_PREDICTION_STAKE} tokens.`)
+    .max(MAXIMUM_PREDICTION_STAKE),
   idempotencyKey: z.string().uuid(),
 }).refine((value) => new Set(value.markets).size === value.markets.length, "Markets must not be repeated.");
 

@@ -23,6 +23,12 @@ export function isBettingOpen(session: MarketSession, minuteOfDay: number) {
     : minuteOfDay >= 810 && minuteOfDay < 1260;
 }
 
+export function getOpenBettingSession(minuteOfDay: number): MarketSession | null {
+  if (isBettingOpen("MORNING", minuteOfDay)) return "MORNING";
+  if (isBettingOpen("EVENING", minuteOfDay)) return "EVENING";
+  return null;
+}
+
 export function isCorrectionOpen(session: MarketSession, minuteOfDay: number) {
   return session === "MORNING"
     ? minuteOfDay >= 780 && minuteOfDay < 810
