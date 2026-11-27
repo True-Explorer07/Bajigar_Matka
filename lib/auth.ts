@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { isTestDemoEnabled } from "@/lib/demo";
+import { isDemoSignupEnabled } from "@/lib/demo";
 import { isAllowedSameOrigin } from "@/lib/origin";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -94,7 +94,7 @@ export async function getCurrentUser() {
     },
   });
   if (!session) return null;
-  if (session.user.isDemo && !isTestDemoEnabled()) {
+  if (session.user.isDemo && !isDemoSignupEnabled()) {
     await db.userSession.deleteMany({ where: { tokenHash: hashToken(token) } });
     return null;
   }
