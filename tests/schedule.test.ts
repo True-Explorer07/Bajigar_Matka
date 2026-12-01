@@ -1,39 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getIstScheduleTime, getOpenBettingSession, isBettingOpen, isCorrectionOpen, isResultTime } from "../lib/schedule";
+import { getIstScheduleTime, getMarketRoundLabel, getOpenBettingRound, isBettingOpen, isCorrectionOpen, isResultTime } from "../lib/schedule";
 
-test("morning betting is open from 06:00 until 13:00 IST", () => {
-  assert.equal(isBettingOpen("MORNING", 359), false);
-  assert.equal(isBettingOpen("MORNING", 360), true);
-  assert.equal(isBettingOpen("MORNING", 779), true);
-  assert.equal(isBettingOpen("MORNING", 780), false);
+test("all four rounds open and close at their IST boundaries", () => {
+  assert.equal(getOpenBettingRound(359), null);
+  assert.equal(getOpenBettingRound(360), "ROUND_1");
+  assert.equal(isBettingOpen("ROUND_1", 704), true);
+  assert.equal(getOpenBettingRound(705), null);
+  assert.equal(isBettingOpen("ROUND_1", 705), false);
+
+  assert.equal(getOpenBettingRound(720), "ROUND_2");
+  assert.equal(isBettingOpen("ROUND_2", 884), true);
+  assert.equal(getOpenBettingRound(885), null);
+
+  assert.equal(getOpenBettingRound(900), "ROUND_3");
+  assert.equal(isBettingOpen("ROUND_3", 1064), true);
+  assert.equal(getOpenBettingRound(1065), null);
+
+  assert.equal(getOpenBettingRound(1080), "ROUND_4");
+  assert.equal(isBettingOpen("ROUND_4", 1329), true);
+  assert.equal(getOpenBettingRound(1330), null);
+  assert.equal(isBettingOpen("ROUND_4", 1330), false);
 });
 
-test("evening betting is open from 13:30 until 21:00 IST", () => {
-  assert.equal(isBettingOpen("EVENING", 809), false);
-  assert.equal(isBettingOpen("EVENING", 810), true);
-  assert.equal(isBettingOpen("EVENING", 1259), true);
-  assert.equal(isBettingOpen("EVENING", 1260), false);
+test("the first three rounds have correction windows; round four has none", () => {
+  assert.equal(isCorrectionOpen("ROUND_1", 705), true);
+  assert.equal(isResultTime("ROUND_1", 719), false);
+  assert.equal(isResultTime("ROUND_1", 720), true);
+  assert.equal(isCorrectionOpen("ROUND_2", 885), true);
+  assert.equal(isResultTime("ROUND_2", 900), true);
+  assert.equal(isCorrectionOpen("ROUND_3", 1065), true);
+  assert.equal(isResultTime("ROUND_3", 1080), true);
+  assert.equal(isCorrectionOpen("ROUND_4", 1330), false);
+  assert.equal(isResultTime("ROUND_4", 1329), false);
+  assert.equal(isResultTime("ROUND_4", 1330), true);
 });
 
-test("only the shared active session is open for both synchronized markets", () => {
-  assert.equal(getOpenBettingSession(510), "MORNING");
-  assert.equal(isBettingOpen("EVENING", 510), false);
-  assert.equal(getOpenBettingSession(870), "EVENING");
-  assert.equal(isBettingOpen("MORNING", 870), false);
-  assert.equal(getOpenBettingSession(795), null);
-});
-
-test("correction and publication windows follow the configured IST boundaries", () => {
-  assert.equal(isCorrectionOpen("MORNING", 780), true);
-  assert.equal(isCorrectionOpen("MORNING", 809), true);
-  assert.equal(isCorrectionOpen("MORNING", 810), false);
-  assert.equal(isResultTime("MORNING", 809), false);
-  assert.equal(isResultTime("MORNING", 810), true);
-  assert.equal(isCorrectionOpen("EVENING", 1260), true);
-  assert.equal(isCorrectionOpen("EVENING", 1289), true);
-  assert.equal(isResultTime("EVENING", 1289), false);
-  assert.equal(isResultTime("EVENING", 1290), true);
+test("legacy results and new rounds have readable labels", () => {
+  assert.equal(getMarketRoundLabel("ROUND_2"), "Round 2");
+  assert.equal(getMarketRoundLabel("MORNING"), "Morning (legacy)");
 });
 
 test("UTC timestamps are interpreted using the India Standard Time calendar", () => {

@@ -112,7 +112,11 @@ button, input, select, textarea { font: inherit; }
 .demo-access {display:grid;gap:9px;margin-top:16px;text-align:center;}
 .demo-access > span {color:#81758d;font-size:9px;font-weight:800;letter-spacing:1px;}
 .demo-access .btn {width:100%;margin:0;}
-.demo-access small {color:#a99bb3;font-size:10px;line-height:1.5;}
+.terms-content {max-width:900px;line-height:1.7;}
+.terms-content .panel-title {margin:24px 0 8px;}
+.terms-content .panel-title:first-child {margin-top:0;}
+.terms-content p,.terms-content li {color:#b9adbf;font-size:13px;}
+.terms-content ul {padding-left:22px;}
 .demo-login {display:grid;gap:8px;margin-top:18px;text-align:center;}
 .notice {padding:11px 13px;border:1px solid #6f5c27;border-radius:11px;background:#28210f;color:#f0d889;font-size:10px;line-height:1.55;}
 .market-select {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 18px;}

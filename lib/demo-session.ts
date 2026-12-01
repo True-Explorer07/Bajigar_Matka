@@ -17,7 +17,7 @@ export type DemoSessionUser = {
 export type DemoPrediction = {
   id: string;
   market: "DELHI_NCR" | "MUMBAI";
-  session: "MORNING" | "EVENING";
+  session: "ROUND_1" | "ROUND_2" | "ROUND_3" | "ROUND_4" | "MORNING" | "EVENING";
   mode: "SINGLE" | "JODI";
   number: string;
   stake: number;
@@ -52,7 +52,7 @@ function isDemoPrediction(value: unknown): value is DemoPrediction {
   return isRecord(value)
     && typeof value.id === "string"
     && (value.market === "DELHI_NCR" || value.market === "MUMBAI")
-    && (value.session === "MORNING" || value.session === "EVENING")
+    && ["ROUND_1", "ROUND_2", "ROUND_3", "ROUND_4", "MORNING", "EVENING"].includes(String(value.session))
     && (value.mode === "SINGLE" || value.mode === "JODI")
     && typeof value.number === "string"
     && typeof value.stake === "number"

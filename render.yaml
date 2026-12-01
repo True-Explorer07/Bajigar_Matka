@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: bajigar-007
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    envVars:
+      - key: APP_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: OTP_SECRET
+        generateValue: true
+      - key: DEMO_SIGNUP_ENABLED
+        value: "true"

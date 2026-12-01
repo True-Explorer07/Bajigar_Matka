@@ -32,7 +32,7 @@ export async function PATCH(
       if (draw.mode === "SINGLE" ? !/^[0-9]$/.test(body.result) : !/^\d{2}$/.test(body.result)) {
         return { validationError: draw.mode === "SINGLE" ? "Single result must be 0–9." : "Jodi result must be 00–99." };
       }
-      if (draw.session !== "MORNING" && draw.session !== "EVENING") return null;
+      if (draw.session !== "ROUND_1" && draw.session !== "ROUND_2" && draw.session !== "ROUND_3") return null;
       const { drawDate, minuteOfDay } = getIstScheduleTime();
       if (draw.drawDate.getTime() !== drawDate.getTime() || !isCorrectionOpen(draw.session, minuteOfDay)) return null;
       const changed = await tx.draw.updateMany({

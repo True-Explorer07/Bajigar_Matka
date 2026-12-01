@@ -14,13 +14,19 @@ import {
 } from "@/lib/demo-session";
 import {
   Crown, Home as HomeIcon, Trophy, Headset, Menu, Bell, ChevronRight,
-  ChartNoAxesColumnIncreasing, Dice5, Clock3, ShieldCheck, Sparkles, UserRound,
+  ChartNoAxesColumnIncreasing, Dice5, Clock3, ShieldCheck, UserRound,
   LogOut, CalendarDays, FileText, Users, Shuffle, History, CircleHelp,
   Gem, ArrowRight, CheckCircle2, Ticket, LayoutDashboard, Eye, EyeOff
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { MAXIMUM_PREDICTION_STAKE, MINIMUM_PREDICTION_STAKE } from "@/lib/prediction-rules";
-import { getIstScheduleTime, getOpenBettingSession } from "@/lib/schedule";
+import {
+  getIstScheduleTime,
+  getMarketRoundLabel,
+  getOpenBettingRound,
+  marketRounds,
+  type MarketRound,
+} from "@/lib/schedule";
 
 type Props = { pageKey: string; demoSignupEnabled: boolean };
 type NavigationItem = { href: string; label: string; icon: LucideIcon };
@@ -43,14 +49,10 @@ type AdminAuditItem = {
   id:string; action:string; targetType:string; targetId:string|null; metadata:Record<string,unknown>|null; createdAt:string; actor:{email:string;nickname:string}|null;
 };
 const regions = [
-  { slug:"delhi-ncr", name:"Delhi-NCR", city:"Synchronized twin market", time:"Morning 06:00 AM–01:00 PM · Evening 01:30–09:00 PM IST" },
-  { slug:"mumbai", name:"Mumbai", city:"Synchronized twin market", time:"Morning 06:00 AM–01:00 PM · Evening 01:30–09:00 PM IST" }
+  { slug:"delhi-ncr", name:"Delhi-NCR", city:"Synchronized twin market", time:"Four shared daily rounds · IST" },
+  { slug:"mumbai", name:"Mumbai", city:"Synchronized twin market", time:"Four shared daily rounds · IST" }
 ];
 type Market = typeof regions[number];
-const sessionSchedule = [
-  { name:"Morning", betting:"06:00 AM–01:00 PM", result:"01:30 PM" },
-  { name:"Evening", betting:"01:30–09:00 PM", result:"09:30 PM" }
-] as const;
 const demoFirstNames = ["Aarav","Ananya","Ishaan","Kavya","Reyansh","Meera","Vivaan","Aadhya"];
 const demoLastNames = ["Sharma","Patel","Singh","Mehta","Rao","Kapoor","Das","Nair"];
 const navMain:NavigationItem[] = [
@@ -63,9 +65,8 @@ const navMain:NavigationItem[] = [
   {href:"/points",label:"Token Balance",icon:Gem},
 ];
 const navOther:NavigationItem[] = [
-  {href:"/membership",label:"Membership",icon:Crown},
   {href:"/profile",label:"My Profile",icon:UserRound},
-  {href:"/support",label:"Support",icon:Headset},
+  {href:"/support",label:"Help & Terms",icon:Headset},
 ];
 const adminNav:NavigationItem[] = [
   {href:"/admin",label:"Overview",icon:LayoutDashboard},
@@ -104,7 +105,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   const [authNickname,setAuthNickname] = useState("");
   const [email,setEmail] = useState("");
   const [adminMarket,setAdminMarket] = useState<"DELHI_NCR"|"MUMBAI">("DELHI_NCR");
-  const [adminSession,setAdminSession] = useState<"MORNING"|"EVENING">("MORNING");
+  const [adminSession,setAdminSession] = useState<MarketRound>("ROUND_1");
   const [adminMode,setAdminMode] = useState<"SINGLE"|"JODI">("SINGLE");
   const [adminResult,setAdminResult] = useState("");
   const [adminReason,setAdminReason] = useState("");
@@ -158,7 +159,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       .finally(()=>setAuthLoading(false));
   },[demoSignupEnabled]);
   useEffect(()=>{
-    if(!["home","games","results"].includes(pageKey)&&!pageKey.startsWith("games/")) return;
+    if(!["home","games","results","charts"].includes(pageKey)&&!pageKey.startsWith("games/")) return;
     fetch("/api/results")
       .then(async response=>{
         if(!response.ok) throw new Error("Could not load published results.");
@@ -234,7 +235,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       })
       .catch(error=>setPredictionHistoryError(error instanceof Error?error.message:"Prediction history could not be loaded."));
   },[pageKey,authUser?.role,authUser?.isDemo]);
-  const [session,setSession] = useState<"Morning"|"Evening">("Morning");
+  const [session,setSession] = useState<MarketRound>("ROUND_1");
   const [scheduleMinuteOfDay,setScheduleMinuteOfDay] = useState<number|null>(null);
   const [selectedMarkets,setSelectedMarkets] = useState(regions.map(market=>market.slug));
   const [parchiMode,setParchiMode] = useState<"single"|"jodi">("single");
@@ -245,15 +246,15 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
     }
     const synchronizeSchedule=()=>{
       const {minuteOfDay}=getIstScheduleTime();
-      const openSession=getOpenBettingSession(minuteOfDay);
+      const openSession=getOpenBettingRound(minuteOfDay);
       setScheduleMinuteOfDay(minuteOfDay);
-      if(openSession) setSession(openSession==="MORNING"?"Morning":"Evening");
+      if(openSession) setSession(openSession);
     };
     synchronizeSchedule();
     const interval=window.setInterval(synchronizeSchedule,15_000);
     return ()=>window.clearInterval(interval);
   },[pageKey]);
-  const openBettingSession=scheduleMinuteOfDay===null?null:getOpenBettingSession(scheduleMinuteOfDay);
+  const openBettingRound=scheduleMinuteOfDay===null?null:getOpenBettingRound(scheduleMinuteOfDay);
   const isAuth = pageKey==="login" || pageKey==="signup";
   const isAccountPage = ["dashboard","my-play","points","profile"].includes(pageKey);
   const publicNav = [
@@ -267,7 +268,8 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       home:"Home",dashboard:"Dashboard",games:"Twin Markets","games/delhi-ncr":"Delhi-NCR",
       "games/mumbai":"Mumbai",
       "my-play":"My Play",results:"Latest Results",charts:"Charts & Statistics",points:"Token Balance",
-      membership:"Membership Plans",profile:"My Profile",support:"Help & Support",
+      membership:"Membership",profile:"My Profile",support:"Help & Terms",
+      terms:"Terms & Conditions",
       admin:"Admin Overview","admin/draws":"Independent Draw Control","admin/sessions":"Session Management",
       "admin/users":"User Management","admin/results":"Result Management","admin/audit":"Audit Logs",
       login:"Welcome Back",signup:"Create Your Account"
@@ -434,14 +436,14 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       router.push("/login");
       return;
     }
-    const selectedSession=session==="Morning"?"MORNING":"EVENING";
+    const selectedSession=session;
     const {minuteOfDay}=getIstScheduleTime();
-    const currentSession=getOpenBettingSession(minuteOfDay);
+    const currentSession=getOpenBettingRound(minuteOfDay);
     setScheduleMinuteOfDay(minuteOfDay);
     if(currentSession!==selectedSession) {
-      if(currentSession) setSession(currentSession==="MORNING"?"Morning":"Evening");
+      if(currentSession) setSession(currentSession);
       notify(currentSession
-        ?`Only the ${currentSession==="MORNING"?"morning":"evening"} session is open for both regions right now.`
+        ?`Only ${getMarketRoundLabel(currentSession)} is open for both regions right now.`
         :"Betting is currently closed for both regions.");
       return;
     }
@@ -458,7 +460,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         const newPredictions:DemoPrediction[]=selectedMarkets.map(market=>({
           id:`demo-pick-${crypto.randomUUID()}`,
           market:market==="delhi-ncr"?"DELHI_NCR":"MUMBAI",
-          session:session==="Morning"?"MORNING":"EVENING",
+          session,
           mode:parchiMode==="single"?"SINGLE":"JODI",
           number:prediction,
           stake:stakeAmount,
@@ -485,7 +487,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
           markets:selectedMarkets.map(market=>market==="delhi-ncr"?"DELHI_NCR":"MUMBAI"),
-          session:session==="Morning"?"MORNING":"EVENING",
+          session,
           mode:parchiMode==="single"?"SINGLE":"JODI",
           number:prediction,
           stake:Number(stake),
@@ -528,13 +530,12 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
     {isUser&&<><div className="nav-label">Account</div>{navOther.map(item=>NavItem({item}))}</>}
     {!isUser&&!isAdmin&&<><div className="nav-label">Help</div>{publicNav.filter(item=>item.href==="/support").map(item=>NavItem({item}))}</>}
     {showAdminNavigation&&<><div className="nav-label">Administration</div>{adminNav.map(item=>NavItem({item}))}</>}
-    <div className="sidebar-bottom"><div style={{display:"flex",gap:8,alignItems:"center"}}><ShieldCheck size={17} color="#e9c36e"/><b style={{fontSize:11}}>Token-based free play</b></div><p className="muted" style={{fontSize:10,lineHeight:1.5,margin:"8px 0 0"}}>Tokens have no cash value and cannot be redeemed.</p></div>
   </aside>;
 
   const Header = () => <header className="topbar">
     <div style={{display:"flex",alignItems:"center",gap:10}}>
       <button className="icon-btn" onClick={()=>setMobileMenu(!mobileMenu)} aria-label="Toggle menu" aria-expanded={mobileMenu} aria-controls="mobile-navigation"><Menu size={18}/></button>
-      <div className="desktop-only"><div style={{fontSize:14,fontWeight:800}}>{isAdminPage&&!showAdminNavigation?"BAJIGAR 007":title}</div><div className="muted" style={{fontSize:10,marginTop:3}}>{showAdminNavigation?"Administrator tools":isUser?`Signed in as ${nickname}`:isAdmin?"Free-play · synchronized markets":"Sign in to access your account"}</div></div>
+      <div className="desktop-only"><div style={{fontSize:14,fontWeight:800}}>{isAdminPage&&!showAdminNavigation?"BAJIGAR 007":title}</div><div className="muted" style={{fontSize:10,marginTop:3}}>{showAdminNavigation?"Administrator tools":isUser?`Signed in as ${nickname}`:isAdmin?"Synchronized markets":"Sign in to access your account"}</div></div>
     </div>
     <div className="top-actions">
       {isUser&&<div className="points-pill"><Gem size={15}/><b>{authUser.tokenBalance} TOKENS</b></div>}
@@ -555,7 +556,6 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       <div className="old-new"><span className="num-box">{latestResult?.result??"--"}</span><ChevronRight size={17} color="#9b8ba9"/><span className="num-box new placeholder">--</span><span className="muted" style={{fontSize:9}}>NEXT RESULT</span></div>
       <div className="meta"><span><Clock3 size={11} style={{display:"inline",verticalAlign:"middle"}}/> {g.time}</span></div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:12,gap:8}}>
-        <span className="muted" style={{fontSize:9}}>Free-play · no cash value</span>
         <Link href={`/games/${g.slug}`} className="btn" style={{padding:"8px 11px"}}>View Game <ArrowRight size={13}/></Link>
       </div>
     </div>
@@ -573,7 +573,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       <div className="hero-copy">
         <div className="eyebrow">Delhi-NCR × Mumbai · Synchronized twin markets</div>
         <h1>BAJIGAR 007<br/><span style={{color:"#f3c65c"}}>Single & Jodi Parchi</span></h1>
-        <p>Explore both markets and try Single (0–9) or Jodi (00–99) free-play predictions. Demo points have no cash value.</p>
+        <p>Explore both synchronized markets and choose Single (0–9) or Jodi (00–99).</p>
         <Link href="/games" className="btn gold">Explore Markets <ArrowRight size={14}/></Link>
       </div>
     </section>
@@ -582,16 +582,16 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       <Link href="/games" className="quick"><Dice5 size={25}/><span>Twin Markets</span></Link>
       <Link href="/results" className="quick"><History size={25}/><span>Today&apos;s Results</span></Link>
       <Link href="/charts" className="quick"><ChartNoAxesColumnIncreasing size={25}/><span>Monthly Charts</span></Link>
-      <Link href="/support" className="quick"><Headset size={25}/><span>Help & Support</span></Link>
+      <Link href="/support" className="quick"><Headset size={25}/><span>Help & Terms</span></Link>
     </div>
     <div className="section-head"><div><h2>Today&apos;s Board</h2><p>Both synchronized markets are available in either Parchi mode.</p></div><Link href="/games" className="muted" style={{fontSize:11}}>Open board <ArrowRight size={12} style={{display:"inline"}}/></Link></div>
     <div className="grid-2">{regions.map(g=>GameCard({g}))}</div>
-    <div className="card" style={{marginTop:16}}><div className="panel-title">Result announcement · IST</div><div className="list-row"><span>Morning</span><b>Result at 01:30 PM</b></div><div className="list-row"><span>Evening</span><b>Result at 09:30 PM</b></div></div>
-    {isUser&&<><div className="section-head"><div><h2>Your account</h2><p>Your current non-redeemable token balance.</p></div><Link href="/dashboard" className="muted" style={{fontSize:11}}>Dashboard <ArrowRight size={12} style={{display:"inline"}}/></Link></div><div className="stat-grid"><div className="stat"><span className="muted" style={{fontSize:10}}>Available tokens</span><strong>{authUser.tokenBalance}</strong><small>Non-redeemable</small></div></div></>}
+    <div className="card" style={{marginTop:16}}><div className="panel-title">Daily rounds · IST</div>{marketRounds.map(round=><div className="list-row" key={round.id}><span>{round.label}</span><b>{round.betting} · result {round.result}</b></div>)}</div>
+    {isUser&&<><div className="section-head"><div><h2>Your account</h2><p>Your current token balance.</p></div><Link href="/dashboard" className="muted" style={{fontSize:11}}>Dashboard <ArrowRight size={12} style={{display:"inline"}}/></Link></div><div className="stat-grid"><div className="stat"><span className="muted" style={{fontSize:10}}>Available tokens</span><strong>{authUser.tokenBalance}</strong></div></div></>}
   </div>;
 
   const Auth = ({signup=false}:{signup?:boolean}) => <div className="form-card">
-    <div style={{textAlign:"center",marginBottom:22}}><div className="brand-mark logo-pulse" style={{margin:"0 auto 12px"}}><Crown size={22}/></div><h1 style={{fontSize:23,margin:"0 0 7px"}}>{signup?(authStep==="otp"?"Verify your email":"Create your account"):"Welcome back"}</h1><p className="muted" style={{fontSize:11,margin:0}}>{signup?(authStep==="otp"?"Enter the 6-digit code sent to your email.":"Create an account to use your non-redeemable play tokens."):"Sign in to continue to your account."}</p></div>
+    <div style={{textAlign:"center",marginBottom:22}}><div className="brand-mark logo-pulse" style={{margin:"0 auto 12px"}}><Crown size={22}/></div><h1 style={{fontSize:23,margin:"0 0 7px"}}>{signup?(authStep==="otp"?"Verify your email":"Create your account"):"Welcome back"}</h1><p className="muted" style={{fontSize:11,margin:0}}>{signup?(authStep==="otp"?"Enter the 6-digit code sent to your email.":"Create an account to access both markets."):"Sign in to continue to your account."}</p></div>
     {authError&&<div className="notice" role="alert" style={{marginBottom:16}}>{authError}</div>}
     <form onSubmit={async e=>{
       e.preventDefault();
@@ -630,10 +630,10 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
       </>}
       <button className="btn" type="submit" disabled={authBusy} style={{width:"100%",marginTop:17}}>{authBusy?"Please wait…":signup?(authStep==="otp"?"Verify email":"Create account"):"Login"} <ArrowRight size={14}/></button>
     </form>
-    {signup&&demoSignupEnabled&&<div className="demo-access"><span>OR</span><button className="btn secondary" type="button" disabled={authBusy} onClick={enterDemoAccount}>{authBusy?"Opening demo…":"Continue as demo"} <ArrowRight size={14}/></button><small>No signup, email, password, or database record. Uses a random profile and 1,000 temporary tokens; simulated play stays in this tab.</small></div>}
+    {signup&&demoSignupEnabled&&<div className="demo-access"><span>OR</span><button className="btn secondary" type="button" disabled={authBusy} onClick={enterDemoAccount}>{authBusy?"Opening demo…":"Continue as demo"} <ArrowRight size={14}/></button></div>}
     {signup&&authStep==="otp"&&<div style={{textAlign:"center"}}><p className="muted" style={{fontSize:10}}>Code sent to {email}. Check spam if it is not in your inbox.</p><button className="btn secondary" type="button" disabled={authBusy} onClick={async()=>{setAuthBusy(true);setAuthError("");try{const response=await fetch("/api/auth/resend-otp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not resend the code.");notify(data.message);}catch(error){setAuthError(error instanceof Error?error.message:"Could not resend the code.");}finally{setAuthBusy(false);}}}>Resend verification code</button></div>}
     <p className="muted" style={{textAlign:"center",fontSize:11,marginTop:20}}>{signup?"Already registered? ":"New to BAJIGAR 007? "}<Link style={{color:"#d1a7ff",fontWeight:800}} href={signup?"/login":"/signup"}>{signup?"Login":"Create an account"}</Link></p>
-    <p style={{fontSize:9,lineHeight:1.5,color:"#83778e",textAlign:"center"}}>Token-based free play only. Tokens cannot be exchanged for cash or prizes.</p>
+    <p style={{fontSize:9,lineHeight:1.5,color:"#83778e",textAlign:"center"}}><Link href="/terms" style={{color:"#d1a7ff"}}>View Terms &amp; Conditions</Link></p>
   </div>;
 
   const AccountGate = () => <><PageHeading sub="Your account is available after signing in."/><div className="card"><h2 className="panel-title">Sign in to view your account</h2><p className="muted" style={{fontSize:11}}>Your balance and account data are tied to your verified account.</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link href="/login" className="btn">Login</Link><Link href="/signup" className="btn secondary">Create account</Link></div></div></>;
@@ -651,14 +651,17 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         <div className="card">
           <h2 className="panel-title">Draw control</h2>
           <div className="field"><label htmlFor="admin-market">Market</label><select id="admin-market" value={adminMarket} onChange={event=>{if(event.target.value==="DELHI_NCR"||event.target.value==="MUMBAI")setAdminMarket(event.target.value);}}><option value="DELHI_NCR">Delhi-NCR</option><option value="MUMBAI">Mumbai</option></select></div>
-          <div className="field"><label htmlFor="admin-session">Session</label><select id="admin-session" value={adminSession} onChange={event=>{if(event.target.value==="MORNING"||event.target.value==="EVENING")setAdminSession(event.target.value);}}><option value="MORNING">Morning</option><option value="EVENING">Evening</option></select></div>
+          <div className="field"><label htmlFor="admin-session">Round</label><select id="admin-session" value={adminSession} onChange={event=>{const round=marketRounds.find(item=>item.id===event.target.value);if(round)setAdminSession(round.id);}}>{marketRounds.map(round=><option key={round.id} value={round.id}>{round.label} · result {round.result}</option>)}</select></div>
           <div className="field"><label htmlFor="admin-mode">Parchi mode</label><select id="admin-mode" value={adminMode} onChange={event=>{if(event.target.value==="SINGLE"||event.target.value==="JODI")setAdminMode(event.target.value);}}><option value="SINGLE">Single · 0–9</option><option value="JODI">Jodi · 00–99</option></select></div>
+          <p className="muted" style={{fontSize:10}}>{adminSession==="ROUND_4"?"Round 4 has no correction window. Generate its independent result at or after 10:10 PM IST.":"Generate and, if necessary, correct the draft only during the selected round's correction window."}</p>
           <button className="btn gold" onClick={generateAdminDraw} disabled={adminDraw?.status==="FINALIZED"}>Generate independent result</button>
           {adminDraw&&<>
             <div className="notice" style={{marginTop:12}}>Draft result: <b>{adminDraw.result}</b> · {adminDraw.status}</div>
-            <div className="field"><label htmlFor="admin-correction">Correction result</label><input id="admin-correction" value={adminResult} maxLength={adminMode==="SINGLE"?1:2} inputMode="numeric" onChange={event=>setAdminResult(event.target.value.replace(/\D/g,""))}/></div>
-            <div className="field"><label htmlFor="admin-correction-reason">Reason for correction</label><input id="admin-correction-reason" value={adminReason} minLength={8} maxLength={300} onChange={event=>setAdminReason(event.target.value)} placeholder="Required for audit"/></div>
-            <button className="btn secondary" onClick={correctAdminDraw} disabled={adminDraw.status!=="DRAFT"}>Save correction</button>
+            {adminSession==="ROUND_4"
+              ?<div className="notice">Round 4 results cannot be manually corrected.</div>
+              :<><div className="field"><label htmlFor="admin-correction">Correction result</label><input id="admin-correction" value={adminResult} maxLength={adminMode==="SINGLE"?1:2} inputMode="numeric" onChange={event=>setAdminResult(event.target.value.replace(/\D/g,""))}/></div>
+                <div className="field"><label htmlFor="admin-correction-reason">Reason for correction</label><input id="admin-correction-reason" value={adminReason} minLength={8} maxLength={300} onChange={event=>setAdminReason(event.target.value)} placeholder="Required for audit"/></div>
+                <button className="btn secondary" onClick={correctAdminDraw} disabled={adminDraw.status!=="DRAFT"}>Save correction</button></>}
             <button className="btn" style={{marginTop:8}} onClick={finalizeAdminDraw} disabled={adminDraw.status!=="DRAFT"}>Finalize and publish result</button>
           </>}
         </div>
@@ -689,22 +692,21 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
     </>;
   };
 
-  const Games = () => <><PageHeading sub="Both synchronized markets are available together. Choose Single or Jodi on the free-play board."/><div className="grid-2">{regions.map((g,index)=>GameCard({g,priority:index===0}))}</div><div className="card" style={{marginTop:16}}><div className="panel-title">Daily schedule · IST</div>{sessionSchedule.map(item=><div key={item.name}><div className="list-row"><span>{item.name} betting & result</span><b>{item.betting} · result at {item.result}</b></div></div>)}<p className="muted" style={{fontSize:10}}>Predictions use non-redeemable tokens only. Results do not depend on prediction analytics.</p></div></>;
+  const Games = () => <><PageHeading sub="Both synchronized markets follow the same four daily rounds. Choose Single or Jodi."/><div className="grid-2">{regions.map((g,index)=>GameCard({g,priority:index===0}))}</div><div className="card" style={{marginTop:16}}><div className="panel-title">Daily schedule · IST</div>{marketRounds.map(round=><div className="list-row" key={round.id}><span>{round.label} betting</span><b>{round.betting} · result {round.result}</b></div>)}</div></>;
 
   const GameDetail = () => {
     const g=regions.find(x=>pageKey.endsWith(x.slug))||regions[0];
-    const selectedSession=session==="Morning"?"MORNING":"EVENING";
     const sessionStatus=scheduleMinuteOfDay===null
       ?"Checking the shared IST schedule…"
-      :openBettingSession
-        ?`The ${openBettingSession==="MORNING"?"morning":"evening"} session is open for both Delhi-NCR and Mumbai.`
+      :openBettingRound
+        ?`${getMarketRoundLabel(openBettingRound)} is open for both Delhi-NCR and Mumbai.`
         :"Betting is currently closed for both Delhi-NCR and Mumbai.";
     return <>
-      <PageHeading sub="Choose one or both synchronized markets and make a Single or Jodi free-play prediction."/>
+      <PageHeading sub="Choose one or both synchronized markets and select a Single or Jodi number."/>
       <div className="grid-2">{regions.map((market,index)=>GameCard({g:market,priority:index===0}))}</div>
       <div className="card" style={{marginTop:16}}>
-        <h2 className="panel-title">Free-play Parchi board</h2>
-        <p className="muted" style={{fontSize:11,marginTop:-6}}>Currently viewing {g.name}. Select either or both markets; both Parchi modes use the same session window.</p>
+        <h2 className="panel-title">Parchi board</h2>
+        <p className="muted" style={{fontSize:11,marginTop:-6}}>Currently viewing {g.name}. Select either or both markets; both Parchi modes follow the same four-round schedule.</p>
         <div className="market-select">{regions.map(market=><label className="market-option" key={market.slug}><input type="checkbox" checked={selectedMarkets.includes(market.slug)} onChange={e=>{setSelectedMarkets(current=>e.target.checked?[...current,market.slug]:current.filter(slug=>slug!==market.slug));setSubmitted(false);}}/><span><b>{market.name}</b><small>Synchronized market</small></span></label>)}</div>
         <div className="mode-tabs" role="group" aria-label="Parchi mode">
           <button type="button" className={parchiMode==="single"?"mode-tab active":"mode-tab"} aria-pressed={parchiMode==="single"} onClick={()=>{setParchiMode("single");setPrediction("7");setSubmitted(false);}}>Single · 0–9</button>
@@ -712,10 +714,9 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
         </div>
         <form onSubmit={doSubmit}>
           <div className="field">
-            <label htmlFor="prediction-session">Session</label>
-            <select id="prediction-session" value={session} disabled={openBettingSession===null} onChange={e=>{if(e.target.value==="Morning"||e.target.value==="Evening")setSession(e.target.value);}}>
-              <option value="Morning" disabled={openBettingSession!=="MORNING"}>Morning · 06:00 AM–01:00 PM IST</option>
-              <option value="Evening" disabled={openBettingSession!=="EVENING"}>Evening · 01:30 PM–09:00 PM IST</option>
+            <label htmlFor="prediction-session">Round</label>
+            <select id="prediction-session" value={session} disabled={openBettingRound===null} onChange={e=>{if(marketRounds.some(round=>round.id===e.target.value))setSession(e.target.value as MarketRound);}}>
+              {marketRounds.map(round=><option key={round.id} value={round.id} disabled={openBettingRound!==round.id}>{round.label} · {round.betting}</option>)}
             </select>
           </div>
           <p className="muted" role="status" style={{fontSize:10}}>{sessionStatus}</p>
@@ -730,42 +731,60 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
             <input id="prediction-stake" type="number" min={MINIMUM_PREDICTION_STAKE} max={MAXIMUM_PREDICTION_STAKE} step="1" value={stake} onChange={e=>setStake(e.target.value)} required/>
             <small className="muted">Minimum {MINIMUM_PREDICTION_STAKE} tokens; applies to each selected market.</small>
           </div>
-          <p className="muted" style={{fontSize:10}}>Stake is deducted when accepted. Tokens have no cash value; results are independent of predictions and participant counts.</p>
-          <button className="btn" disabled={submitted||submissionBusy||selectedMarkets.length===0||openBettingSession!==selectedSession}>{submissionBusy?"Submitting…":submitted?"Prediction submitted":"Submit prediction"}</button>
+          <p className="muted" style={{fontSize:10}}>Stake is applied per selected market and deducted when the prediction is accepted.</p>
+          <button className="btn" disabled={submitted||submissionBusy||selectedMarkets.length===0||openBettingRound!==session}>{submissionBusy?"Submitting…":submitted?"Prediction submitted":"Submit prediction"}</button>
           {selectedMarkets.length===0&&<p className="password-mismatch" role="alert">Select at least one market to continue.</p>}
         </form>
       </div>
     </>;
   };
 
-  const Dashboard = () => <><PageHeading sub={authUser?.isDemo?"Temporary demo account · session-only free play.":"Your account balance and free-play access."}/>{authUser?.isDemo&&<div className="notice" style={{marginBottom:14}}>Demo profile and simulated picks are stored only in this browser tab. They are not sent to the server and clear when you sign out or close the tab.</div>}<div className="stat-grid"><div className="stat"><small>Available tokens</small><strong>{authUser?.tokenBalance??0}</strong><small>Non-redeemable · no cash value</small></div></div><div className="card" style={{marginTop:15}}><h3 className="panel-title">Place a prediction</h3><p className="muted" style={{fontSize:11}}>{authUser?.isDemo?"Explore the free-play board to simulate picks with temporary tokens.":"Choose either market and mode; the token stake is checked and deducted atomically by the server."}</p><Link href="/games" className="btn">Explore markets</Link></div></>;
+  const Dashboard = () => <><PageHeading sub={authUser?.isDemo?"Demo account":"Your account balance and market access."}/><div className="stat-grid"><div className="stat"><small>Available tokens</small><strong>{authUser?.tokenBalance??0}</strong></div></div><div className="card" style={{marginTop:15}}><h3 className="panel-title">Place a prediction</h3><p className="muted" style={{fontSize:11}}>{authUser?.isDemo?"Explore the markets and try simulated picks.":"Choose either market and mode; the token stake is checked and deducted atomically by the server."}</p><Link href="/games" className="btn">Explore markets</Link></div></>;
 
   const Results = () => {
     const latestPublishedResult=publishedResults.find(result=>result.result!==null);
-    return <><PageHeading sub="Finalized results published by the server. Past outcomes do not predict future results."/>
+    return <><PageHeading sub="Published results for Delhi-NCR and Mumbai."/>
       {latestPublishedResult?.result&&<section className="latest-result" aria-label="Latest published result">
         <video ref={latestResultVideoRef} className="latest-result-video" autoPlay={heroMotionEnabled} muted loop playsInline preload="metadata" poster="/images/winning_number_background.jpg" aria-hidden="true">
           <source src="/videos/wining_animated.mp4" type="video/mp4"/>
         </video>
         <div className="latest-result-shade"/>
         <div className="latest-result-content">
-          <div><span className="latest-result-kicker">LATEST PUBLISHED RESULT</span><h2>{latestPublishedResult.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"} · {latestPublishedResult.session==="MORNING"?"Morning":"Evening"} {latestPublishedResult.mode==="SINGLE"?"Single":"Jodi"}</h2><p>Official free-play result · no cash value</p></div>
+          <div><span className="latest-result-kicker">LATEST PUBLISHED RESULT</span><h2>{latestPublishedResult.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"} · {getMarketRoundLabel(latestPublishedResult.session)} {latestPublishedResult.mode==="SINGLE"?"Single":"Jodi"}</h2></div>
           <strong className="latest-result-number" aria-label={`Published result ${latestPublishedResult.result}`}>{latestPublishedResult.result}</strong>
         </div>
       </section>}
-      <div className="card"><h3 className="panel-title">Published result history</h3>{publishedResults.length===0?<p className="muted" style={{fontSize:11}}>No finalized results are available yet.</p>:<div className="table-wrap"><table><thead><tr><th>Market</th><th>Session</th><th>Mode</th><th>Result</th><th>Date</th></tr></thead><tbody>{publishedResults.map(result=><tr key={result.id}><td>{result.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"}</td><td>{result.session==="MORNING"?"Morning":"Evening"}</td><td>{result.mode==="SINGLE"?"Single":"Jodi"}</td><td>{result.result}</td><td>{new Date(result.drawDate).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td></tr>)}</tbody></table></div>}</div>
+      <div className="card"><h3 className="panel-title">Published result history</h3>{publishedResults.length===0?<p className="muted" style={{fontSize:11}}>No finalized results are available yet.</p>:<div className="table-wrap"><table><thead><tr><th>Market</th><th>Round</th><th>Mode</th><th>Result</th><th>Date</th></tr></thead><tbody>{publishedResults.map(result=><tr key={result.id}><td>{result.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"}</td><td>{getMarketRoundLabel(result.session)}</td><td>{result.mode==="SINGLE"?"Single":"Jodi"}</td><td>{result.result}</td><td>{new Date(result.drawDate).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td></tr>)}</tbody></table></div>}</div>
     </>;
   };
 
-  const Charts = () => <><PageHeading sub="Public date-wise monthly result history. All values shown here are clearly marked illustrative demo data."/><div className="grid-2"><div className="card"><h3 className="panel-title">Demo activity by market</h3>{regions.map((g,i)=><div key={g.slug} style={{margin:"18px 0"}}><div className="list-row" style={{border:0,padding:"0 0 8px"}}><span>{g.name}</span><b>{[72,48][i]}%</b></div><div className="progress"><span style={{width:`${[72,48][i]}%`}}/></div></div>)}</div><div className="card"><h3 className="panel-title">Recent activity</h3><div style={{height:180,display:"flex",alignItems:"end",gap:12,padding:"15px 8px"}}>{[35,55,42,77,60,88,53].map((v,i)=><div key={i} style={{flex:1,height:`${v}%`,borderRadius:"7px 7px 2px 2px",background:"linear-gradient(180deg,#d9ff4f,#a87920)",position:"relative"}}><span style={{position:"absolute",bottom:-19,left:"50%",transform:"translateX(-50%)",fontSize:9,color:"#8f849e"}}>{["M","T","W","T","F","S","S"][i]}</span></div>)}</div></div></div><div className="card" style={{marginTop:16}}><h3 className="panel-title">November 2026 · Monthly demo chart</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Market</th><th>Morning Single</th><th>Evening Jodi</th><th>Data</th></tr></thead><tbody>{["25","24","23","22","21","20"].map((day,i)=><tr key={day}><td>{day} Nov 2026</td><td>{regions[i%2].name}</td><td>{["7","2","9","0","4","6"][i]}</td><td>{["07","42","91","08","33","65"][i]}</td><td><span className="badge">Illustrative</span></td></tr>)}</tbody></table></div></div><p className="muted" style={{fontSize:10,marginTop:13}}>Charts are illustrative only. Past outcomes do not influence or predict independent demo results.</p></>;
+  const Charts = () => <><PageHeading sub="Browse finalized results by date, region, round, and game mode."/><div className="card"><h2 className="panel-title">Published result history</h2>{publishedResults.length===0?<p className="muted" style={{fontSize:11}}>No published results are available yet.</p>:<div className="table-wrap"><table><thead><tr><th>Date</th><th>Region</th><th>Round</th><th>Mode</th><th>Result</th></tr></thead><tbody>{publishedResults.map(result=><tr key={result.id}><td>{new Date(result.drawDate).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})}</td><td>{result.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"}</td><td>{getMarketRoundLabel(result.session)}</td><td>{result.mode==="SINGLE"?"Single":"Jodi"}</td><td>{result.result}</td></tr>)}</tbody></table></div>}</div></>;
 
-  const Points = () => <><PageHeading sub={authUser?.isDemo?"Temporary token balance for this browser session.":"Token balance from your account ledger. Tokens have no cash value."}/><div className="card" style={{maxWidth:500}}><div className="muted" style={{fontSize:11}}>Available tokens</div><div style={{fontSize:38,fontWeight:900,color:"#f3ce76",margin:"8px 0"}}>{authUser?.tokenBalance??0} <span style={{fontSize:12}}>TOKENS</span></div><span className="badge">Non-transferable · Non-redeemable</span></div></>;
+  const Terms = () => <><PageHeading sub="Please review these terms before creating an account or using the site."/><div className="card terms-content">
+    <h2 className="panel-title">1. About the service</h2>
+    <p>BAJIGAR 007 provides number-selection games for Delhi-NCR and Mumbai. Use the service only where permitted by applicable law.</p>
+    <h2 className="panel-title">2. Tokens and prizes</h2>
+    <p>Tokens are in-app points only. They have no monetary value, cannot be purchased, transferred, withdrawn, exchanged, or redeemed, and do not represent cash or a prize. No payments or cash prizes are offered through this site.</p>
+    <h2 className="panel-title">3. Demo accounts</h2>
+    <p>Demo access creates a temporary random profile with 1,000 tokens. Demo profile details, balance, and simulated picks are kept in this browser tab&apos;s session storage and are not saved to the account database. Signing out or closing the tab clears the demo session. Demo picks do not create real predictions or payouts.</p>
+    <h2 className="panel-title">4. Accounts and data</h2>
+    <p>Registered accounts require an email address and email verification. Account and prediction information is processed to provide login, balances, predictions, and results. Keep your login credentials secure and provide accurate account details.</p>
+    <h2 className="panel-title">5. Rounds and predictions</h2>
+    <p>Both regions share the same India Standard Time schedule:</p>
+    <ul>{marketRounds.map(round=><li key={round.id}>{round.label}: betting {round.betting}; result scheduled for {round.result}.</li>)}</ul>
+    <p>Predictions are accepted only while the selected round is open. The minimum stake is 50 tokens per selected region. Accepted registered-account predictions debit tokens according to the displayed stake. Winning registered predictions are credited at 10× for Single or 100× for Jodi; these credits remain in-app tokens.</p>
+    <h2 className="panel-title">6. Results</h2>
+    <p>Results are generated independently of prediction or participant counts. Administrators may correct results during the correction windows for Rounds 1–3. Round 4 has no manual correction window. Publication may occur at or after the scheduled result time.</p>
+    <h2 className="panel-title">7. Charts and availability</h2>
+    <p>Charts show finalized results available from the service. The site may be changed, interrupted, or unavailable for maintenance. Report errors through the support channel.</p>
+    <p className="muted" style={{fontSize:10}}>These plain-language terms are a product notice, not legal advice. Have local counsel review the terms and add a separate privacy notice before public launch.</p>
+  </div></>;
 
-  const Membership = () => <><PageHeading sub="Optional cosmetic and convenience features. Membership never affects predictions or results."/><div className="grid-3">{[{name:"Free",price:"₹0",color:"#a99ab8",items:["Basic dashboard","Free-play access","Basic result history","Standard support"]},{name:"Gold Premium",price:"₹499",color:"#f0c66a",items:["Gold profile badge","Exclusive themes","Ad-free interface","Advanced history charts","Premium support"]},{name:"Diamond Premium",price:"₹999",color:"#a9c9ff",items:["All Gold benefits","Diamond profile badge","Exclusive themes","Saved chart filters","Priority support"]}].map((p,i)=><div className="card" key={p.name} style={{borderColor:i===1?"#84612f":i===2?"#4c6387":"#49365b"}}><div style={{display:"flex",alignItems:"center",gap:8,color:p.color}}>{i===2?<Gem/>:i===1?<Crown/>:<Sparkles/>}<b>{p.name}</b></div><div style={{fontSize:29,fontWeight:900,margin:"15px 0"}}>{p.price}<span className="muted" style={{fontSize:10,fontWeight:400}}>/ month</span></div>{p.items.map(x=><div className="list-row" key={x}><span>{x}</span><CheckCircle2 size={14} color="#7ad8a9"/></div>)}<button className={`btn ${i===1?"gold":"secondary"}`} style={{width:"100%",marginTop:15}} onClick={()=>notify("Membership checkout is a non-functional frontend placeholder.")}>{i===0?"Current plan":"Preview plan"}</button></div>)}</div><p className="muted" style={{fontSize:10,marginTop:14}}>Illustrative prices only. No payment processing is connected. Membership benefits are separate from points and game participation.</p></>;
+  const Points = () => <><PageHeading sub={authUser?.isDemo?"Demo account balance":"Your account token balance."}/><div className="card" style={{maxWidth:500}}><div className="muted" style={{fontSize:11}}>Available tokens</div><div style={{fontSize:38,fontWeight:900,color:"#f3ce76",margin:"8px 0"}}>{authUser?.tokenBalance??0} <span style={{fontSize:12}}>TOKENS</span></div></div></>;
 
-  const Profile = () => <><PageHeading sub="Your account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>{authUser?.isDemo?"Temporary demo session · not a registered account":authUser?.emailVerified?"Verified account":"Account not verified"}</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div>{authUser?.isDemo?<div className="notice">No email or password was collected or stored.</div>:<div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div>}<div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
+  const Profile = () => <><PageHeading sub="Your account details."/><div className="card" style={{maxWidth:600}}><div style={{display:"flex",alignItems:"center",gap:13,marginBottom:20}}><div className="game-icon"><UserRound/></div><div><b>{authUser?.nickname}</b><div className="muted" style={{fontSize:10}}>{authUser?.isDemo?"Demo account":authUser?.emailVerified?"Verified account":"Account not verified"}</div></div></div><div className="field"><label htmlFor="profile-name">Name</label><input id="profile-name" value={authUser?.name??""} readOnly/></div>{!authUser?.isDemo&&<div className="field"><label htmlFor="profile-email">Email address (private)</label><input id="profile-email" value={authUser?.email??""} readOnly/></div>}<div className="field"><label htmlFor="profile-language">Language preference</label><select id="profile-language" value={language} onChange={e=>setLanguage(e.target.value)}><option value="EN">English</option><option value="HI">हिंदी</option><option value="HE">Hinglish</option></select></div></div></>;
 
-  const Support = () => <><PageHeading sub="Find answers or send a support request."/><div className="grid-2"><div className="card"><CircleHelp size={24} color="#c49aff"/><h3 className="panel-title" style={{marginTop:12}}>Frequently asked questions</h3>{["How do I create an account?","How are demo points used?","When do sessions open?","How are Parchi results generated?"].map(q=><div className="list-row" key={q}><span>{q}</span><ChevronRight size={14}/></div>)}</div><div className="card"><h3 className="panel-title">Contact support</h3><div className="field"><label htmlFor="support-subject">Subject</label><input id="support-subject" placeholder="What do you need help with?"/></div><div className="field"><label htmlFor="support-message">Message</label><textarea id="support-message" rows={4} placeholder="Describe your question"/></div><button className="btn" onClick={()=>notify("Support form is a frontend demo; connect a backend to send tickets.")}>Submit request</button></div></div></>;
+  const Support = () => <><PageHeading sub="Account guidance and service rules."/><div className="card" style={{maxWidth:600}}><CircleHelp size={24} color="#c49aff"/><h3 className="panel-title" style={{marginTop:12}}>Need account or game information?</h3><p className="muted" style={{fontSize:12,lineHeight:1.6}}>The Terms &amp; Conditions explain account access, session timing, predictions, and results.</p><Link className="btn" href="/terms">View Terms &amp; Conditions</Link></div></>;
 
   // Invoke these local render helpers directly so parent state updates preserve form DOM and focus.
   let content:React.ReactNode;
@@ -775,13 +794,14 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
   else if(pageKey==="games") content=Games();
   else if(pageKey.startsWith("games/")) content=GameDetail();
   else if(pageKey==="dashboard") content=Dashboard();
-  else if(pageKey==="my-play") content=<><PageHeading sub="Your free-play prediction history."/><div className="card">{predictionHistoryError&&<p className="password-mismatch" role="alert">{predictionHistoryError}</p>}{userPredictions.length===0?<p className="muted" style={{fontSize:11}}>No predictions have been submitted yet.</p>:<div className="table-wrap"><table><thead><tr><th>Market</th><th>Session</th><th>Mode</th><th>Number</th><th>Stake</th><th>Status</th></tr></thead><tbody>{userPredictions.map(item=><tr key={item.id}><td>{item.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"}</td><td>{item.session==="MORNING"?"Morning":"Evening"}</td><td>{item.mode}</td><td>{item.number}</td><td>{item.stake}</td><td>{item.status}</td></tr>)}</tbody></table></div>}</div></>;
+  else if(pageKey==="my-play") content=<><PageHeading sub="Your prediction history."/><div className="card">{predictionHistoryError&&<p className="password-mismatch" role="alert">{predictionHistoryError}</p>}{userPredictions.length===0?<p className="muted" style={{fontSize:11}}>No predictions have been submitted yet.</p>:<div className="table-wrap"><table><thead><tr><th>Market</th><th>Round</th><th>Mode</th><th>Number</th><th>Stake</th><th>Status</th></tr></thead><tbody>{userPredictions.map(item=><tr key={item.id}><td>{item.market==="DELHI_NCR"?"Delhi-NCR":"Mumbai"}</td><td>{getMarketRoundLabel(item.session)}</td><td>{item.mode}</td><td>{item.number}</td><td>{item.stake}</td><td>{item.status}</td></tr>)}</tbody></table></div>}</div></>;
   else if(pageKey==="results") content=Results();
   else if(pageKey==="charts") content=Charts();
   else if(pageKey==="points") content=Points();
-  else if(pageKey==="membership") content=Membership();
+  else if(pageKey==="membership") content=<><PageHeading sub="Membership is not available."/><div className="card"><p className="muted">There are no membership plans to purchase at this time.</p></div></>;
   else if(pageKey==="profile") content=Profile();
   else if(pageKey==="support") content=Support();
+  else if(pageKey==="terms") content=Terms();
   else if(isAdminPage) content=showAdminNavigation?AdminUnavailable():null;
   else content=<><PageHeading sub="This page is part of the frontend prototype."/><div className="card"><p className="muted">Use the navigation to explore the available screens.</p><Link className="btn" href="/">Return home</Link></div></>;
   if(isAccountPage&&authLoading) content=<div className="card" role="status">Loading your account…</div>;
@@ -790,7 +810,7 @@ export default function AppShell({pageKey,demoSignupEnabled}:Props) {
 
   if(isAuth) return <main className="app-bg" style={{minHeight:"100vh",padding:"20px"}}><div style={{maxWidth:1100,margin:"0 auto"}}><Link href="/" className="brand"><span className="brand-mark logo-pulse"><Crown size={21}/></span><span>BAJIGAR <em style={{color:"#f3c65c",fontStyle:"normal"}}>007</em></span></Link>{Auth({signup:pageKey==="signup"})}</div>{toast&&<div className="toast">{toast}</div>}</main>;
 
-  return <main className="app-bg"><div className="shell">{Sidebar()}<div className="main">{Header()}{authUser?.isDemo&&pageKey!=="dashboard"&&<div className="notice" role="status" style={{marginTop:10}}>Temporary demo session · simulated picks and tokens stay in this tab only.</div>}{mobileMenu&&<div id="mobile-navigation" className="card" style={{marginTop:10,display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:5}}>{visibleNav.map(item=><Link key={item.href} className="nav-link" href={item.href} onClick={()=>setMobileMenu(false)}><item.icon size={15}/>{item.label}</Link>)}</div>}{content}<footer style={{borderTop:"1px solid #2b2035",marginTop:30,padding:"18px 0",fontSize:10,color:"#81758d",display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><span>© 2026 BAJIGAR 007</span><span>Free play · Tokens have no cash value</span></footer></div></div>
+  return <main className="app-bg"><div className="shell">{Sidebar()}<div className="main">{Header()}{mobileMenu&&<div id="mobile-navigation" className="card" style={{marginTop:10,display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:5}}>{visibleNav.map(item=><Link key={item.href} className="nav-link" href={item.href} onClick={()=>setMobileMenu(false)}><item.icon size={15}/>{item.label}</Link>)}</div>}{content}<footer style={{borderTop:"1px solid #2b2035",marginTop:30,padding:"18px 0",fontSize:10,color:"#81758d",display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><span>© 2026 BAJIGAR 007</span><Link href="/terms">Terms &amp; Conditions</Link></footer></div></div>
     <nav className="bottom-nav" aria-label="Primary navigation"><Link className={pageKey==="home"?"active":""} href="/"><HomeIcon/><span>Home</span></Link>{showAdminNavigation?<Link className={pageKey==="admin/draws"?"active":""} href="/admin/draws"><Shuffle/><span>Draw</span></Link>:isUser?<Link className={pageKey==="my-play"?"active":""} href="/my-play"><Trophy/><span>My Play</span></Link>:<Link className={pageKey==="games"?"active":""} href="/games"><Dice5/><span>Markets</span></Link>}{showAdminNavigation?<Link className={pageKey==="admin/sessions"?"active":""} href="/admin/sessions"><CalendarDays/><span>Sessions</span></Link>:isUser?<Link className={pageKey==="points"?"active":""} href="/points"><Gem/><span>Tokens</span></Link>:<Link className={pageKey==="charts"?"active":""} href="/charts"><ChartNoAxesColumnIncreasing/><span>Charts</span></Link>}<Link className={pageKey==="results"?"active":""} href="/results"><ChartNoAxesColumnIncreasing/><span>Results</span></Link>{showAdminNavigation?<Link className={pageKey==="admin"?"active":""} href="/admin"><ShieldCheck/><span>Admin</span></Link>:isUser?<Link className={pageKey==="profile"?"active":""} href="/profile"><UserRound/><span>Account</span></Link>:isAdmin?<Link className={pageKey==="games"?"active":""} href="/games"><Dice5/><span>Markets</span></Link>:<Link className={pageKey==="login"?"active":""} href="/login"><UserRound/><span>Login</span></Link>}</nav>
     {toast&&<div className="toast">{toast}</div>}
   </main>;

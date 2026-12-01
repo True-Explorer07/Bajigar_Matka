@@ -3,17 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin, jsonError, verifySameOrigin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getIstScheduleTime, isCorrectionOpen } from "@/lib/schedule";
+import { getIstScheduleTime, isCorrectionOpen, isResultTime } from "@/lib/schedule";
 
 const schema = z.object({
   market: z.enum(["DELHI_NCR", "MUMBAI"]),
-  session: z.enum(["MORNING", "EVENING"]),
+  session: z.enum(["ROUND_1", "ROUND_2", "ROUND_3", "ROUND_4"]),
   mode: z.enum(["SINGLE", "JODI"]),
 });
 
 const querySchema = z.object({
   market: z.enum(["DELHI_NCR", "MUMBAI"]),
-  session: z.enum(["MORNING", "EVENING"]),
+  session: z.enum(["ROUND_1", "ROUND_2", "ROUND_3", "ROUND_4"]),
   mode: z.enum(["SINGLE", "JODI"]),
 });
 
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   const admin = await requireAdmin();
   if (!admin) return jsonError("Administrator access is required.", 403);
   const query = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
-  if (!query.success) return jsonError("Select a valid market, session, and Parchi mode.", 400);
+  if (!query.success) return jsonError("Select a valid market, round, and Parchi mode.", 400);
   const { drawDate } = getIstScheduleTime();
   try {
     const draw = await db.draw.findUnique({
@@ -52,11 +52,16 @@ export async function POST(request: NextRequest) {
   try {
     body = schema.parse(await request.json());
   } catch {
-    return jsonError("Select a valid market, session, and Parchi mode.", 400);
+    return jsonError("Select a valid market, round, and Parchi mode.", 400);
   }
   const { drawDate, minuteOfDay } = getIstScheduleTime();
-  if (!isCorrectionOpen(body.session, minuteOfDay)) {
-    return jsonError("Draws can only be generated during that session's correction window.", 409);
+  const canGenerate = body.session === "ROUND_4"
+    ? isResultTime(body.session, minuteOfDay)
+    : isCorrectionOpen(body.session, minuteOfDay);
+  if (!canGenerate) {
+    return jsonError(body.session === "ROUND_4"
+      ? "Round 4 result generation opens at 10:10 PM IST; corrections are disabled."
+      : "Draws can only be generated during that round's correction window.", 409);
   }
 
   const result = body.mode === "SINGLE"

@@ -1,10 +1,12 @@
 # BAJIGAR 007
 
-BAJIGAR 007 is a free-play token game for Delhi-NCR and Mumbai. Tokens have no cash value and cannot be purchased, withdrawn, transferred, or redeemed. Results must be generated independently of bet or participant analytics.
+BAJIGAR 007 is a number-selection game for Delhi-NCR and Mumbai. Review the site's Terms & Conditions for the rules on demo access, tokens, predictions, and results.
 
 ## Local development
 
 Requirements: Node.js 20+ and npm.
+
+For deployment, follow the [full GitLab + Render deployment guide](./docs/FULL_DEPLOYMENT_GUIDE.md). For local Neon and `.env.local` setup details, see [Environment and Neon setup](./docs/ENVIRONMENT_SETUP.md).
 
 ```bash
 npm install
@@ -35,6 +37,26 @@ The generated Prisma client is in `generated/prisma`. Prisma uses the Neon serve
 
 The production build runs `prisma generate` before `next build`, so the ignored generated client is available on clean deployment environments. Client generation does not connect to the database; runtime database APIs still require the server environment variables above.
 
+## Deploy to Render
+
+This project is a Next.js **Node web service**, not a static site. The included `render.yaml` is a Render Blueprint for a web service; `.node-version` selects Node.js 22. To deploy from GitLab, connect the GitLab repository in Render and either create a Blueprint from `render.yaml` or create a Node web service with these commands:
+
+```text
+Build: npm ci && npm run build
+Start: npm run start
+Health check: /
+```
+
+In the Render service's Environment settings, configure `APP_URL` as the exact public origin (for example `https://your-service.onrender.com`), `DATABASE_URL` with the Neon pooled connection string, `DIRECT_URL` with the Neon direct connection string, `RESEND_API_KEY`, and `EMAIL_FROM` using a sender verified by Resend. Generate a unique `OTP_SECRET` with the command above. `DEMO_SIGNUP_ENABLED=true` exposes the session-only demo button to every visitor; set it to `false` or remove it to disable demo access. Do not commit credentials or put secrets in `render.yaml`.
+
+Before accepting registrations, apply the database migrations once using the production database credentials in a private local `.env.local`:
+
+```bash
+npm run db:migrate
+```
+
+Then create the first administrator once by setting `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, and `ADMIN_NICKNAME` in that private environment and running `npm run db:bootstrap-admin`. Never run the admin bootstrap as part of the build or on every deploy. Redeploy after setting or changing service environment variables. Complete the end-to-end checks below before public launch.
+
 ## Authentication setup
 
 Registration creates a user with a hashed password and sends a 6-digit email verification code. Codes expire after 10 minutes, have a limited number of attempts, and are stored only as keyed hashes. Login is blocked until verification. Sessions use random opaque HttpOnly cookies; authorization is derived from the server-side user role. Auth endpoints validate same-origin requests and apply database-backed rate limits.
@@ -50,8 +72,8 @@ The script refuses to overwrite an existing account, hashes the password, and re
 ## Implemented features
 
 - Server-side email/password signup, 6-digit email OTP verification and resend, login/logout, opaque database-backed HttpOnly sessions, role-based authorization, and database-backed per-email throttles.
-- Standard OTP signup grants 50 non-redeemable tokens, recorded in the ledger. Explicitly enabled demo access creates a temporary random profile in the current browser session and simulates token spending and picks locally without database credentials or records.
-- Scheduled Single/Jodi prediction endpoints for either or both synchronized markets. Both regions share the same IST session window, each stake must be at least 51 tokens, and stake deduction, prediction creation, idempotency, and ledger entries are committed transactionally.
+- Standard OTP signup grants 50 tokens, recorded in the ledger. Explicitly enabled demo access creates a temporary random profile in the current browser session and simulates token spending and picks locally without database credentials or records.
+- Scheduled Single/Jodi prediction endpoints for either or both synchronized markets. Both regions share the same IST session window, each stake must be at least 50 tokens, and stake deduction, prediction creation, idempotency, and ledger entries are committed transactionally.
 - Independent server-side draw generation during correction windows; reason-required admin corrections; result publication only at/after the scheduled result time; transactional winner settlement (10× Single / 100× Jodi); public finalized results.
 - Admin-only token adjustments, participant-count analytics, account listing, and audit history. Participant counts do not influence result generation.
 - PostgreSQL constraints enforce user/treasury account identity and non-zero postings; deferred triggers require each wallet entry to match exactly two balanced postings. Ledger and audit rows are immutable to updates/deletes.
@@ -59,10 +81,9 @@ The script refuses to overwrite an existing account, hashes the password, and re
 
 ## Remaining deployment/feature boundaries
 
-- Database migrations and real email delivery have not been run because this workspace has no Neon or Resend credentials. Configure them locally, apply migrations, and complete an end-to-end account/prediction/draw verification before production.
-- Public monthly charts remain illustrative; the market activity, membership purchase flow, editable profile, support form, and full user-management tools are not backed by APIs. They must not be presented as live/functional.
-- No payment or cash redemption functionality is included or intended. Tokens have no monetary value.
-- Both Delhi-NCR and Mumbai use the same IST schedule: morning betting 06:00 AM–01:00 PM, result 01:30 PM; evening betting 01:30–09:00 PM, result 09:30 PM. Correction windows are enforced server-side and are not shown to users.
+- Production migrations and end-to-end email/account/prediction/draw verification have not been performed as part of this deployment preparation. Configure the production services, apply migrations, and complete those checks before public launch.
+- Public charts display only finalized results returned by the server. Membership purchases, market activity, profile editing, support tickets, and full user-management tools are not implemented.
+- Both Delhi-NCR and Mumbai share four IST rounds: 06:00–11:45 AM (result noon), 12:00–02:45 PM (result 03:00 PM), 03:00–05:45 PM (result 06:00 PM), and 06:00–10:10 PM (result 10:10 PM). Admin correction windows apply to Rounds 1–3 only; Round 4 uses an independent result with corrections disabled.
 
 ## Validation
 

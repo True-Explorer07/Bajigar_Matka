@@ -21,8 +21,8 @@ export async function POST(
       if (!draw || draw.drawDate.getTime() !== drawDate.getTime()) {
         return { kind: "error" as const, error: "Draw not found for today's IST date.", status: 404 as const };
       }
-      if (draw.session !== "MORNING" && draw.session !== "EVENING") {
-        return { kind: "error" as const, error: "Draw has an invalid session.", status: 409 as const };
+      if (draw.session !== "ROUND_1" && draw.session !== "ROUND_2" && draw.session !== "ROUND_3" && draw.session !== "ROUND_4") {
+        return { kind: "error" as const, error: "Draw has an invalid round.", status: 409 as const };
       }
       if (draw.mode !== "SINGLE" && draw.mode !== "JODI") {
         return { kind: "error" as const, error: "Draw has an invalid Parchi mode.", status: 409 as const };

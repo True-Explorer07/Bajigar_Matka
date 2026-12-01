@@ -8,7 +8,7 @@ import { getIstScheduleTime, isBettingOpen } from "@/lib/schedule";
 
 const schema = z.object({
   markets: z.array(z.enum(["DELHI_NCR", "MUMBAI"])).min(1).max(2),
-  session: z.enum(["MORNING", "EVENING"]),
+  session: z.enum(["ROUND_1", "ROUND_2", "ROUND_3", "ROUND_4"]),
   mode: z.enum(["SINGLE", "JODI"]),
   number: z.string(),
   stake: z.number().int()
