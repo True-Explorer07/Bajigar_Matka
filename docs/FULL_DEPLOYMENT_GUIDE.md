@@ -1,6 +1,6 @@
-# Full deployment: GitLab, Render, Neon, email, and account testing
+# Full deployment: ZIP, Vercel Drop, Neon, email, and account testing
 
-This guide deploys the current Next.js app as a Render Node web service, with PostgreSQL on Neon and OTP email through Resend. It uses GitLab's [browser-based Web IDE](https://docs.gitlab.com/user/project/web_ide/) to upload the project files. You do not need GitHub or Git commands for this upload. No database or email secrets belong in GitLab.
+This guide deploys the current Next.js app by uploading a ZIP through [Vercel Drop](https://vercel.com/drop), with PostgreSQL on Neon and OTP email through Resend. You do not need Git, GitLab, GitHub, or the Vercel CLI to upload and deploy the app. No database or email secrets belong in the ZIP.
 
 ## Read this before publishing
 
@@ -10,54 +10,49 @@ The code is deployable, but these current behaviors matter for a real launch:
 - Draw creation and publication are **manual admin actions**. The app does not have a scheduled worker that automatically generates and finalizes results. An admin must operate each market, round, and mode. The implemented generated result is independent random selection; this is not a liability-minimizing “Smart House” algorithm.
 - Support/forgot-password and membership purchase flows are not implemented. Do not promise these as working services.
 - Demo access is browser-only and is not a real registered account. Real signup/login requires Neon and Resend.
-- The current database code uses Prisma's Neon adapter. Use Neon for this project as written; a Render PostgreSQL database is not a drop-in replacement unless the app's Prisma adapter/configuration is changed and tested.
-- GitLab upload and Render dashboard configuration can be done in a browser. However, this project currently requires one-time `npm run db:migrate` and `npm run db:bootstrap-admin` commands to prepare production data and create the first admin. A fully browser-only deployment would need an alternative, secure admin-provisioning mechanism; do not skip migrations or try to create the admin with ad-hoc SQL.
+- The current database code uses Prisma's Neon adapter. Use Neon for this project as written; another PostgreSQL provider is not a drop-in replacement unless the app's Prisma adapter/configuration is changed and tested.
+- Vercel Drop upload and Vercel dashboard configuration can be done in a browser. However, this project currently requires one-time `npm run db:migrate` and `npm run db:bootstrap-admin` commands to prepare production data and create the first admin. These commands need a local project folder and terminal; do not skip migrations or try to create the admin with ad-hoc SQL.
 - **Neon and Resend are both required for the planned real-user launch.** Neon stores accounts/game data; Resend delivers signup email OTPs. An already-verified admin created by the bootstrap script can log in without OTP email, but real user signup cannot be fully tested without Resend.
 - Check applicable local laws and obtain appropriate review before making any game publicly available.
 
 ## What is already in the repository
 
-- `render.yaml`: Render Blueprint definition for a Node web service.
-- `.node-version`: Node.js 22.
 - `package.json`: `npm run build` generates Prisma Client before building Next.js.
+- `package.json`: Node.js 22.x is specified for the Vercel build and functions.
 - `prisma/migrations/`: checked-in database migrations.
 - `.env.example`: names of local environment variables; it contains no credentials.
 
-You do not need to hard-code Neon, Render, Resend, or admin credentials into application code. Configure secrets in provider dashboards or a private local `.env.local`.
+You do not need to hard-code Neon, Vercel, Resend, or admin credentials into application code. Configure secrets in provider dashboards or a private local `.env.local`.
 
-## Phase 1 — Create a private GitLab project
-
-1. Sign in to GitLab in your browser.
-2. Select **New project → Create blank project**.
-3. Name it `bajigar-007`, choose **Private** visibility, and leave **Initialize repository with a README** unchecked.
-4. Create the project and open **Code → Open in Web IDE**.
-
-## Phase 2 — Upload the project files in the Web IDE
+## Phase 1 — Prepare a clean project ZIP
 
 Use the project folder at:
 
 `D:\avanish\.vscode\Full Web Devlopment\matka_hindi_game\by chatgpt\bajigar-007-fullwebsite`
 
-The Web IDE supports multi-file upload into the selected folder. It does not import an entire ZIP as a repository in one action, so upload files in batches by directory:
+1. Open the actual project root—the folder containing `package.json`—not an outer folder containing another copy of the project.
+2. In File Explorer, open that project root and create a ZIP from the **contents** of the folder so that `package.json` is at the ZIP's top level.
+3. Do **not** include `.env.local`, any `.env` containing real secrets, `node_modules`, `.next`, `.next-dev`, `generated/prisma`, or `.vercel`. Prisma Client is generated during the Vercel build. `.env.example` may be included only if it contains placeholders.
+4. Open the ZIP and confirm it contains `package.json`, `package-lock.json`, `prisma/schema.prisma`, and `prisma/migrations` at the top-level project paths—not inside an extra nested project folder.
+5. Keep the ZIP private. It contains your application source even after you exclude secrets.
 
-1. If starting from a ZIP, extract it in Windows first. Open the actual project root—the folder containing `package.json`—not an outer folder that contains another copy of the project.
-2. In the GitLab Web IDE Explorer, create the needed folders (`app`, `components`, `lib`, `prisma`, `public`, `scripts`, `tests`, and `docs`).
-3. Select each destination folder, right-click, choose **Upload**, and select the files from the matching local project folder. Upload subfolders such as `app/api` and `prisma/migrations` into matching paths. Upload in smaller batches if the browser or network has trouble.
-4. Upload root-level project files into the repository root. Include `package.json`, `package-lock.json`, `render.yaml`, `.node-version`, `next.config.ts`, `prisma.config.ts`, `tsconfig.json`, `.gitignore`, `.eslintrc.json`, and `.env.example` (only if it contains placeholders).
-5. Do **not** upload `.env.local`, any `.env` containing real secrets, `node_modules`, `.next`, `.next-dev`, or `generated/prisma`. Prisma Client is generated during the Render build.
-6. Confirm `package.json`, `prisma/schema.prisma`, and `prisma/migrations` are at the repository root paths. Avoid nesting everything inside a second `bajigar-007` folder.
-7. Open **Source Control** in the Web IDE, review the changed files, enter a commit message such as `Upload BAJIGAR 007 app`, and commit to the default branch.
-8. Reopen the GitLab project page and verify the committed file tree.
+## Phase 2 — Deploy the ZIP with Vercel Drop
 
-GitLab's [Web IDE documentation](https://docs.gitlab.com/user/project/web_ide/) describes the multi-file upload and browser commit workflow. For future code updates, upload/edit the changed files in the Web IDE and commit them to the branch connected to Render.
+1. Sign in to [Vercel](https://vercel.com/) and open [Vercel Drop](https://vercel.com/drop).
+2. Drag the ZIP onto the page, or choose the ZIP file to upload.
+3. Select your Vercel team, enter a project name such as `bajigar-007`, and select **Deploy**.
+4. Vercel detects the Next.js framework and builds the uploaded source. The project is full-stack; do not configure it as a static export.
+5. When deployment finishes, open the new project in the Vercel dashboard. Confirm the deployment uses Node.js 22.x; `package.json` also specifies Node.js 22.x.
+
+Vercel Drop supports signed-in framework projects and ZIP uploads. See [Vercel's Drop guide](https://vercel.com/docs/drop). A Drop project is not connected to Git, so code changes do not deploy automatically. To update it later, sign in and drop the updated project folder onto the existing Vercel project.
 
 ## Phase 3 — Create the Neon production database
 
-1. Create a Neon project for production. Use its default branch or create a dedicated production branch. Keep development/test data on a separate project or branch where possible. See [Neon's connection guide](https://neon.com/docs/connect/connect-from-any-app) for the current Console workflow. Do not create a Render Postgres database for the current code configuration.
+1. Create a Neon project for production. Use its default branch or create a dedicated production branch. Keep development/test data on a separate project or branch where possible. See [Neon's connection guide](https://neon.com/docs/connect/connect-from-any-app) for the current Console workflow.
 2. In Neon, open **Connect**, and select the production branch, database, and role.
-3. Copy the connection string with **Connection pooling** enabled. This is Render's `DATABASE_URL`.
-4. Turn pooling off in the same Connect dialog and copy the direct connection string. This is Render's `DIRECT_URL`.
-5. Keep both URLs private. They contain credentials. Do not commit or send them in chat.
+3. Copy the connection string with **Connection pooling** enabled. This is `DATABASE_URL` for the Vercel production environment.
+4. Turn pooling off in the same Connect dialog and copy the direct connection string. This is `DIRECT_URL` for local Prisma migration commands.
+5. Keep both URLs private. They contain credentials. Do not put them in the ZIP or send them in chat.
 
 The pooled hostname commonly contains `-pooler`; the direct hostname does not. Copy each complete URL, including its query parameters.
 
@@ -69,46 +64,39 @@ The pooled hostname commonly contains `-pooler`; the direct hostname does not. C
 4. Choose an `EMAIL_FROM` address on the verified domain, such as `BAJIGAR 007 <verify@your-domain.example>`. Replace the example with your real verified sender.
 5. Before opening public signup, send a test OTP to an inbox you control and confirm delivery in the mailbox and Resend logs.
 
-## Phase 5 — Create the Render service from GitLab
+## Phase 5 — Configure the Vercel project
 
-1. Sign in to Render. In **Account Settings → Git Deployment Credentials**, connect GitLab and authorize the GitLab account that owns the imported project. Render's GitLab integration requires Maintainer or Owner access for automatic deploys; see [Render's Git provider guide](https://render.com/docs/git-provider).
-2. In Render, choose **New → Web Service** and select the imported GitLab project.
-3. Configure the service:
+Open the project created by Vercel Drop. The build script already runs `prisma generate && next build`; Vercel detects Next.js and runs its server/API routes as Vercel Functions. Leave the Output Directory at its default. No custom server command or `vercel.json` is needed. See Vercel's [Drop guide](https://vercel.com/docs/drop) and [Next.js guide](https://vercel.com/docs/frameworks/full-stack/nextjs).
 
-   | Setting | Value |
-   | --- | --- |
-   | Runtime | Node |
-   | Branch | The GitLab branch containing the verified deployment commit |
-   | Root directory | Leave blank if the app files are at the repository root |
-   | Build command | `npm ci && npm run build` |
-   | Start command | `npm run start` |
-   | Health check path | `/` |
+## Phase 6 — Configure Vercel environment variables
 
-   `.node-version` selects Node.js 22. Do not select Static Site; this app requires a Node server for API routes.
-4. Create the service. Copy the HTTPS `onrender.com` URL Render assigns to it.
-5. In the service's **Environment** settings, add the values in the next section. Then deploy/redeploy so the running service receives them.
+In the Vercel project, open **Settings → Environment Variables** and add these values to the **Production** environment. Do not include surrounding quotes in dashboard values.
 
-You can use Render's Blueprint flow with `render.yaml` instead, but the service still needs its secrets and the exact `APP_URL` entered in Render. Do not put secret values in `render.yaml`.
-
-## Phase 6 — Configure Render environment variables
-
-Add these in the Render service's **Environment** page. Do not include surrounding quotes in the dashboard value.
-
-| Key | Value |
+| Key | Production value |
 | --- | --- |
-| `APP_URL` | Exact public service origin, e.g. `https://your-service.onrender.com` (no trailing slash) |
+| `APP_URL` | Exact production HTTPS origin, e.g. `https://your-project.vercel.app` (no trailing slash) |
 | `DATABASE_URL` | Neon pooled production URL |
-| `DIRECT_URL` | Neon direct production URL for the same branch/database |
 | `RESEND_API_KEY` | Production Resend API key |
 | `EMAIL_FROM` | Sender address on the verified Resend domain |
-| `OTP_SECRET` | A new, unique production secret; never reuse a local/test secret |
+| `OTP_SECRET` | New unique production secret; do not reuse a local/test secret |
 | `DEMO_SIGNUP_ENABLED` | `true` to show the browser-only demo button publicly; otherwise `false` |
 
-For this code, use the exact names `OTP_SECRET` and `APP_URL`. Do not substitute `AUTH_SECRET` or `NEXT_PUBLIC_APP_URL`; the app does not read those variables for authentication/origin checks. `RESEND_API_KEY` and `EMAIL_FROM` are required for real signup OTP delivery. Render sets production mode for a deployed Node service; no separate `NODE_ENV` entry is needed for this setup.
+For this code, use the exact names `OTP_SECRET` and `APP_URL`. Do not substitute `AUTH_SECRET` or `NEXT_PUBLIC_APP_URL`; the app does not read those variables for authentication/origin checks. `RESEND_API_KEY` and `EMAIL_FROM` are required for real signup OTP delivery. Vercel sets production mode automatically.
 
-Render's Blueprint currently defaults `DEMO_SIGNUP_ENABLED` to `true`. If you do not want public demo access, explicitly change it to `false` in Render and keep the Blueprint value consistent before later Blueprint syncs.
+The `DIRECT_URL` is used by local Prisma migration commands, not by the deployed app's runtime database adapter. Keep the production direct URL private in your local `.env.local`; the Vercel runtime needs the pooled `DATABASE_URL`.
 
-The `APP_URL` must exactly match the deployed HTTPS origin. A mismatch causes auth requests to fail with an origin verification error. After changing environment values, redeploy/restart the service.
+Use **Production** scope for live credentials. Do not expose production database or email secrets to Preview deployments. If you want to test Preview deployments, use a separate Neon test branch and test Resend credentials, and configure an origin that matches that Preview deployment.
+
+The `APP_URL` must exactly match the active production HTTPS origin. If you attach a custom domain later, update `APP_URL` to that domain and redeploy. A mismatch causes auth requests to fail with an origin verification error.
+
+After adding or changing environment variables, redeploy so the deployment uses them. For this ZIP-based project, use Vercel Drop to upload the updated project folder to the existing project.
+
+### Optional: add a custom domain
+
+1. In Vercel, open **Project → Settings → Domains** and add the domain you own.
+2. Follow the DNS records Vercel displays at your domain registrar and wait for Vercel to verify the domain and enable HTTPS.
+3. Change `APP_URL` in the Vercel **Production** environment to the exact canonical domain (for example `https://www.example.com`, with no trailing slash) and redeploy.
+4. Verify signup/login using that domain; authentication checks the browser's origin against `APP_URL`.
 
 ## Phase 7 — Apply production database migrations
 
@@ -127,7 +115,7 @@ The build command generates Prisma Client but **does not** apply database migrat
 5. Confirm the migrations report as applied. `npm run db:migrate` uses Prisma's production-safe `migrate deploy`; do not use `npm run db:migrate:dev` on production.
 6. Remove production database credentials from the local file when finished or replace them with development/test URLs. Never commit `.env.local`.
 
-The production service needs the same database URLs in Render's environment so its auth and game APIs can connect at runtime.
+The Vercel Production environment needs `DATABASE_URL` so its auth and game APIs can connect at runtime.
 
 ## Phase 8 — Create the first production administrator
 
@@ -160,9 +148,9 @@ Do these checks yourself before sharing the public URL. Use inboxes and accounts
 
 ### Public site and database
 
-1. Open the Render URL over HTTPS. Confirm `/`, `/signup`, `/login`, and `/terms` load.
-2. In Render logs, check for startup errors. Confirm Neon is active and that `DATABASE_URL` and `DIRECT_URL` are set in the Render dashboard.
-3. Check `https://your-service.onrender.com/api/results` returns a JSON response. An empty results list is normal before the first result is published; a database error is not.
+1. Open the Vercel production URL over HTTPS. Confirm `/`, `/signup`, `/login`, and `/terms` load.
+2. In Vercel's deployment logs, check for build/runtime errors. Confirm Neon is active and that the production environment has `DATABASE_URL`.
+3. Check `https://your-project.vercel.app/api/results` returns a JSON response. An empty results list is normal before the first result is published; a database error is not.
 
 ### Real user
 
@@ -192,18 +180,18 @@ Both regions share these IST betting/result windows:
 
 ## Phase 10 — Ongoing maintenance
 
-- Render automatically deploys pushes to the connected GitLab branch. Review Render build and runtime logs after each deploy.
+- Vercel Drop projects are not connected to Git and do not deploy automatically when files change. For each code update, drop the updated project folder onto the existing project and review the deployment/build logs.
 - For schema changes, add and review a Prisma migration, deploy the code, and apply pending migrations deliberately. Back up or branch the Neon database before risky schema/data changes.
 - Keep Neon connection strings, Resend keys, and `OTP_SECRET` private; rotate them if exposed. Changing `OTP_SECRET` invalidates outstanding OTP hashes and should be planned.
 - Use a unique strong password for each admin; keep at least two trusted administrators only if operationally needed. Review admin audit history and remove access when it is no longer needed.
-- Monitor Neon usage/backups and the Render plan's availability, sleep, resource, and cost limits. Do not assume a free service provides guaranteed 24/7 availability.
+- Monitor Neon usage/backups and Vercel's plan, function, bandwidth, and cost limits.
 - Keep the public Terms and a separate privacy notice accurate and reviewed. Do not describe unsupported features as live.
 
 ## Go-live checklist
 
-- [ ] GitLab contains the exact reviewed code and no `.env.local` or secrets.
-- [ ] Render runs as a Node web service using the verified GitLab branch.
-- [ ] `APP_URL`, Neon URLs, Resend settings, and unique `OTP_SECRET` are set in Render.
+- [ ] The uploaded ZIP contains the reviewed project source and no `.env.local` or secrets.
+- [ ] Vercel Drop builds the Next.js app using Node.js 22.x.
+- [ ] `APP_URL`, Neon pooled `DATABASE_URL`, Resend settings, and unique `OTP_SECRET` are set in Vercel Production.
 - [ ] Production Neon migrations are applied and migration status is clean.
 - [ ] Production admin account(s) were bootstrapped in the production database and can log in.
 - [ ] A real user can register, receive OTP, verify email, log in, and place a scheduled prediction after receiving sufficient tokens.

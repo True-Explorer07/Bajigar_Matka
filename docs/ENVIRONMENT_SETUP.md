@@ -6,7 +6,7 @@ Yes, for the deployed app's real backend. Registration, email verification, logi
 
 Neon is not required just to compile the site or open the public UI. A browser-only demo can run without creating database accounts, but it does not test registration, email verification, server-side predictions, admin access, or persisted results. Do not treat a successful build or demo as proof that production authentication works.
 
-Use separate Neon projects or branches for development/testing and production when possible. This prevents test migrations or data from affecting production. Both the local app and Render must point at the intended database for the relevant environment.
+Use separate Neon projects or branches for development/testing and production when possible. This prevents test migrations or data from affecting production. The local app and Vercel production deployment must point at the intended database for the relevant environment.
 
 ## 1. Create a Neon database
 
@@ -63,23 +63,26 @@ Open `http://localhost:3000`. To verify a regular account, create it through `/s
 
 The demo button is optional and is controlled by `DEMO_SIGNUP_ENABLED`. It uses browser session storage only and cannot validate the database or email setup.
 
-## 4. Configure production on Render
+## 4. Configure production on Vercel
 
-Do **not** upload `.env.local` to GitLab or Render. In the Render service's **Environment** settings, add each variable individually:
+Do **not** include `.env.local` or any file containing real secrets in the ZIP. Upload the project ZIP through [Vercel Drop](https://vercel.com/drop) while signed in, and let Vercel detect the Next.js framework. After the initial deployment creates the project, open **Project Settings → Environment Variables** and add the production runtime variables individually:
 
 | Variable | Production value |
 | --- | --- |
-| `APP_URL` | Exact public HTTPS origin of the Render service, with no trailing slash, e.g. `https://your-service.onrender.com` |
+| `APP_URL` | Exact public HTTPS origin of the Vercel production domain, with no trailing slash, e.g. `https://your-project.vercel.app` |
 | `DATABASE_URL` | Neon pooled connection string for the production database/branch |
-| `DIRECT_URL` | Neon direct connection string for that same production database/branch |
 | `RESEND_API_KEY` | Production Resend API key |
 | `EMAIL_FROM` | Sender address verified with Resend |
 | `OTP_SECRET` | New random secret, unique to production; never reuse the local value |
 | `DEMO_SIGNUP_ENABLED` | `true` to show the browser-only demo button to every visitor, otherwise `false` |
 
-Set these in Render's environment settings, not in source files or `render.yaml`. After changing environment variables, redeploy or restart the service. Confirm `APP_URL` exactly matches the deployed site origin because production authentication checks the request origin.
+Set these in Vercel's environment settings, not in source files. Select **Production** as the environment. Do not copy production database or email secrets into Preview deployments; use a separate test Neon branch and separate test credentials if you later decide to test authentication on previews. After changing environment variables, redeploy by dropping the updated project folder onto the existing Vercel project. Confirm `APP_URL` exactly matches the active production domain because production authentication checks the request origin. Vercel Drop projects are not Git-connected, so code changes do not deploy automatically.
 
-Before opening registration to users, apply production migrations once:
+Select **Node.js 22.x** in the Vercel project's **Settings → Build and Deployment**. The project also declares Node 22.x in `package.json`. Vercel detects Next.js from `package.json` at the ZIP's project root; leave the Output Directory at its default and use `npm run build` if entering a custom build command. The build script generates Prisma Client before building. No `vercel.json` is required.
+
+`DIRECT_URL` is used by Prisma migration commands, not by the deployed app's runtime database adapter. Keep the production direct URL private in your local `.env.local` while applying migrations; do not expose it to Vercel functions unless you have a separate operational need.
+
+Before opening registration to users, apply production migrations once from a trusted local project checkout:
 
 ```powershell
 npm run db:migrate
@@ -104,7 +107,7 @@ The password must be at least 12 characters and include lowercase, uppercase, a 
 npm run db:bootstrap-admin
 ```
 
-For production, make sure the command connects to the **production** database before running it. To add another administrator, use a different email and nickname and run the command again with the same database selected. The script refuses to overwrite an existing account. Do not put admin credentials in Render's build command, source code, or a public deployment file.
+For production, make sure the command connects to the **production** database before running it. To add another administrator, use a different email and nickname and run the command again with the same database selected. The script refuses to overwrite an existing account. Do not put admin credentials in Vercel's build command, source code, or a public deployment file.
 
 ## Troubleshooting
 

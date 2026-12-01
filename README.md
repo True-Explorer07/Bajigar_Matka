@@ -4,9 +4,9 @@ BAJIGAR 007 is a number-selection game for Delhi-NCR and Mumbai. Review the site
 
 ## Local development
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 22.x and npm.
 
-For deployment, follow the [full GitLab + Render deployment guide](./docs/FULL_DEPLOYMENT_GUIDE.md). For local Neon and `.env.local` setup details, see [Environment and Neon setup](./docs/ENVIRONMENT_SETUP.md).
+For deployment, follow the [ZIP + Vercel Drop deployment guide](./docs/FULL_DEPLOYMENT_GUIDE.md). For local Neon and `.env.local` setup details, see [Environment and Neon setup](./docs/ENVIRONMENT_SETUP.md).
 
 ```bash
 npm install
@@ -21,7 +21,7 @@ Configure `.env.local` before using account APIs. Use Neon pooled connection str
 
 To show the one-click demo access button on the signup page, set `DEMO_SIGNUP_ENABLED=true` and restart or redeploy. This explicit opt-in works in development and production builds. Each click creates a random temporary profile with 1,000 non-redeemable tokens. The profile, balance, and simulated picks exist only in that browser tab's session storage; no credentials or demo user are written to the database. Signing out or closing the tab clears the demo. Demo access is disabled unless the flag is exactly `true`.
 
-For Netlify, set `DEMO_SIGNUP_ENABLED=true` under **Site configuration → Environment variables**, apply it to the production deploy context (and branch deploy contexts if applicable), then trigger a new deploy. This makes the demo button visible to all visitors on that deployment. The demo is browser-only simulated play: it does not create database records or grant server-side/admin access. These are server-side variables; do not prefix them with `NEXT_PUBLIC_`. Set the flag to `false` or remove it when you no longer want the public demo button.
+For Vercel, set `DEMO_SIGNUP_ENABLED=true` under **Project Settings → Environment Variables** and select the **Production** environment, then redeploy. This makes the demo button visible to visitors on the production deployment. The demo is browser-only simulated play: it does not create database records or grant server-side/admin access. These are server-side variables; do not prefix them with `NEXT_PUBLIC_`. Set the flag to `false` or remove it when you no longer want the public demo button.
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
@@ -37,25 +37,11 @@ The generated Prisma client is in `generated/prisma`. Prisma uses the Neon serve
 
 The production build runs `prisma generate` before `next build`, so the ignored generated client is available on clean deployment environments. Client generation does not connect to the database; runtime database APIs still require the server environment variables above.
 
-## Deploy to Render
+## Deploy to Vercel
 
-This project is a Next.js **Node web service**, not a static site. The included `render.yaml` is a Render Blueprint for a web service; `.node-version` selects Node.js 22. To deploy from GitLab, connect the GitLab repository in Render and either create a Blueprint from `render.yaml` or create a Node web service with these commands:
+This is a full-stack Next.js app. Upload the project ZIP through [Vercel Drop](https://vercel.com/drop) while signed in; Vercel detects and builds the Next.js app. The `build` script already runs `prisma generate && next build`. Select Node.js 22.x in Vercel project settings. Configure production environment variables in **Project Settings → Environment Variables**. Use Neon pooled `DATABASE_URL`, exact production `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, and a unique `OTP_SECRET`. `DIRECT_URL` is used by local Prisma migration commands and should remain private in `.env.local` when applying migrations. See the [full ZIP + Vercel Drop deployment guide](./docs/FULL_DEPLOYMENT_GUIDE.md).
 
-```text
-Build: npm ci && npm run build
-Start: npm run start
-Health check: /
-```
-
-In the Render service's Environment settings, configure `APP_URL` as the exact public origin (for example `https://your-service.onrender.com`), `DATABASE_URL` with the Neon pooled connection string, `DIRECT_URL` with the Neon direct connection string, `RESEND_API_KEY`, and `EMAIL_FROM` using a sender verified by Resend. Generate a unique `OTP_SECRET` with the command above. `DEMO_SIGNUP_ENABLED=true` exposes the session-only demo button to every visitor; set it to `false` or remove it to disable demo access. Do not commit credentials or put secrets in `render.yaml`.
-
-Before accepting registrations, apply the database migrations once using the production database credentials in a private local `.env.local`:
-
-```bash
-npm run db:migrate
-```
-
-Then create the first administrator once by setting `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, and `ADMIN_NICKNAME` in that private environment and running `npm run db:bootstrap-admin`. Never run the admin bootstrap as part of the build or on every deploy. Redeploy after setting or changing service environment variables. Complete the end-to-end checks below before public launch.
+Before accepting registrations, apply the production database migrations once with `npm run db:migrate` from a trusted local project folder whose private `.env.local` points to the production Neon database. Bootstrap the production administrator once with `npm run db:bootstrap-admin`; never run that command on every deployment. Vercel Drop projects are not Git-connected, so upload the updated project folder to the existing Vercel project for later code changes.
 
 ## Authentication setup
 
@@ -81,7 +67,7 @@ The script refuses to overwrite an existing account, hashes the password, and re
 
 ## Remaining deployment/feature boundaries
 
-- Production migrations and end-to-end email/account/prediction/draw verification have not been performed as part of this deployment preparation. Configure the production services, apply migrations, and complete those checks before public launch.
+- Production migrations and end-to-end email/account/prediction/draw verification have not been performed as part of this deployment preparation. Configure Vercel, Neon, and Resend, apply migrations, and complete those checks before public launch.
 - Public charts display only finalized results returned by the server. Membership purchases, market activity, profile editing, support tickets, and full user-management tools are not implemented.
 - Both Delhi-NCR and Mumbai share four IST rounds: 06:00–11:45 AM (result noon), 12:00–02:45 PM (result 03:00 PM), 03:00–05:45 PM (result 06:00 PM), and 06:00–10:10 PM (result 10:10 PM). Admin correction windows apply to Rounds 1–3 only; Round 4 uses an independent result with corrections disabled.
 
